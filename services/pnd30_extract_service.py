@@ -13,11 +13,25 @@ _FILE_DATE_RE = re.compile(
 )
 _LINE3_RE = re.compile(r"(?<!\d)3\.\s*เงินเพิ่ม")
 _LINE4_MARKER = "และเงินเพิ่ม"
-_AMEND_CHECKED_RE = re.compile(r"[ü✓✔☑]\s*(?:\(\s*2\s*\)\s*)?ยื่นเพิ่มเติม")
+_TICK = r"[ü✓✔☑]"
+_CLOSE_AMEND_RE = re.compile(rf"{_TICK}[ \t]{{0,8}}(?:\(\s*2\s*\)[ \t]{{0,4}})?ยื่นเพิ่มเติม")
+_SPACED_CHOICE_RE = re.compile(r"ยื่นปกติ[^\n]*[ \t]{8,}[^\n]*ยื่นเพิ่มเติม")
+_NORMAL_TICK_BEFORE = re.compile(r"ยื่นปกติ\s*$")
 
 
 def extract_is_amendment(text: str) -> bool:
-    return _AMEND_CHECKED_RE.search(text or "") is not None
+    source = text or ""
+    lines = source.splitlines()
+    spaced = [line for line in lines if _SPACED_CHOICE_RE.search(line)]
+    if spaced:
+        return any(_CLOSE_AMEND_RE.search(line) for line in spaced)
+    for match in _CLOSE_AMEND_RE.finditer(source):
+        before = source[max(0, match.start() - 16) : match.start()]
+        marked = source[match.start() : match.end()]
+        if _NORMAL_TICK_BEFORE.search(before) and "(2)" in marked:
+            continue
+        return True
+    return False
 
 
 def with_amendment(text: str, is_amendment: bool) -> str:

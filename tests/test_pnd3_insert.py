@@ -56,6 +56,14 @@ class Pnd3ExtractTests(unittest.TestCase):
         self.assertEqual(values.pv_date, "14/09/69")
         self.assertFalse(values.is_amendment)
 
+    def test_normal_tick_far_from_amendment_is_not_amendment(self) -> None:
+        spaced = "ü        (1) ยื่นปกติ                                            (2) ยื่นเพิ่มเติมครั้งที่"
+        collapsed = "(1) ยื่นปกติü (2) ยื่นเพิ่มเติมครั้งที่"
+        values = Pnd3PdfService.extract_form_values(_SAMPLE + "\n" + spaced + "\n" + collapsed)
+        self.assertIsNotNone(values)
+        assert values is not None
+        self.assertFalse(values.is_amendment)
+
     def test_reads_amendment_tick(self) -> None:
         values = Pnd3PdfService.extract_form_values(_SAMPLE + "\nü    ยื่นเพิ่มเติมครั้งที่ ...........1\n")
         self.assertIsNotNone(values)
