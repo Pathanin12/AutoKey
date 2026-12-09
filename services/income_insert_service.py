@@ -51,7 +51,7 @@ class IncomeInsertService:
     def description(values: IncomeFormValues, form: IncomeFormConfig) -> str:
         if values.kind in (INCOME_PV_TAX, INCOME_PV_RECEIPT):
             return IncomePvInsertService.description(values, form)
-        month, year = values.description_month_year(form.start_date)
+        month, year = _rv_month_year(values, form)
         topic = _TOPICS.get(values.kind, INCOME_RV_TOPIC_TAX)
         return INCOME_RV_DESC.format(
             topic=topic,
@@ -80,10 +80,11 @@ class IncomeInsertService:
         if not is_complete_express_date(form.start_date):
             return []
         month, year = express_month_year_label(form.start_date)
-        if month != 12:
+        full_year = _accrual_year(month, year)
+        if full_year is None:
             return []
-        date = f"31/12/{year}"
-        description = INCOME_ACCRUAL_DESC.format(year=2500 + int(year))
+        date = f"31/12/{full_year % 100:02d}"
+        description = INCOME_ACCRUAL_DESC.format(year=full_year)
         totals: dict[Path, tuple[ExpressCompany, float]] = {}
         for job in jobs:
             amount = IncomeInsertService.gross_income(job.form_values)
@@ -103,12 +104,12 @@ class IncomeInsertService:
         voucher = IncomeInsertService.voucher(values, form)
         if not voucher.lines:
             return ""
-        name = ExpressJournalService.insert(folder, voucher)
-        names = [name]
         if _december_tax(values, form):
             accrued = rv_with_accrued_credit(voucher)
-            if accrued is not None:
-                names.append(ExpressJournalService.insert(folder, accrued))
+            if accrued is None:
+                return ""
+            return ExpressJournalService.insert(folder, accrued)
+        name = ExpressJournalService.insert(folder, voucher)
         if values.kind in (INCOME_RV_GOODS, INCOME_RV_ADVANCE, INCOME_RV_RENT):
             return name
         date = voucher.voudat_express
@@ -131,11 +132,26 @@ class IncomeInsertService:
                 docnum=name,
             ),
         )
-        return ", ".join(names)
+        return name
+
+
+def _accrual_year(month: int, year: str) -> int | None:
+    if month != 1:
+        return None
+    return 2500 + int(year) - 1
+
+
+def _screen_month(form: IncomeFormConfig) -> int | None:
+    if not is_complete_express_date(form.start_date):
+        return None
+    return express_month_year_label(form.start_date)[0]
+
+
+def _rv_month_year(values: IncomeFormValues, form: IncomeFormConfig) -> tuple[int, str]:
+    if values.kind == INCOME_RV_TAX and _screen_month(form) == 1:
+        return express_month_year_label(form.start_date)
+    return values.description_month_year(form.start_date)
 
 
 def _december_tax(values: IncomeFormValues, form: IncomeFormConfig) -> bool:
-    if values.kind != INCOME_RV_TAX:
-        return False
-    month, _year = values.description_month_year(form.start_date)
-    return month == 12
+    return values.kind == INCOME_RV_TAX and _screen_month(form) == 1

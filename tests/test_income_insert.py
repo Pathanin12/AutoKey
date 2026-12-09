@@ -1040,15 +1040,27 @@ class IncomeInsertLinesTests(unittest.TestCase):
             job(company, "00005", 4000.0, 0.0, 0.0, INCOME_PV_RECEIPT),
             job(other, "22222", 200.0, 0.0, 0.0),
         ]
-        december = IncomeInsertService.december_accruals(
-            jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="01/12/69")
+        self.assertEqual(
+            IncomeInsertService.december_accruals(
+                jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="01/12/69")
+            ),
+            [],
         )
-        self.assertEqual([item[0].folder.name for item in december], ["shop", "other"])
-        voucher = december[0][1]
+        self.assertEqual(
+            IncomeInsertService.december_accruals(
+                jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="01/11/69")
+            ),
+            [],
+        )
+        january = IncomeInsertService.december_accruals(
+            jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="20/01/69")
+        )
+        self.assertEqual([item[0].folder.name for item in january], ["shop", "other"])
+        voucher = january[0][1]
         self.assertEqual(voucher.jnltyp, "00")
         self.assertEqual(voucher.prefix, "JV")
-        self.assertEqual(voucher.voudat_express, "31/12/69")
-        self.assertEqual(voucher.description, "บันทึกรายได้ค้างรับ ปี 2569")
+        self.assertEqual(voucher.voudat_express, "31/12/68")
+        self.assertEqual(voucher.description, "บันทึกรายได้ค้างรับ ปี 2568")
         self.assertEqual(
             [(line.account, line.amount, line.is_credit) for line in voucher.lines],
             [
@@ -1056,15 +1068,9 @@ class IncomeInsertLinesTests(unittest.TestCase):
                 (ACCOUNT_INCOME, 319543.39, True),
             ],
         )
-        self.assertEqual(december[1][1].lines[0].amount, 200.0)
-        self.assertEqual(
-            IncomeInsertService.december_accruals(
-                jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="01/11/69")
-            ),
-            [],
-        )
+        self.assertEqual(january[1][1].lines[0].amount, 200.0)
 
-    def test_december_tax_rv_adds_same_rv_crediting_accrued_income(self) -> None:
+    def test_december_tax_rv_replaces_income_credit_and_skips_old_rv(self) -> None:
         values = IncomeFormValues(
             company_name="หจก. ทดสอบ",
             branch_last5="70064",
@@ -1075,35 +1081,32 @@ class IncomeInsertLinesTests(unittest.TestCase):
             wht_amount=9557.50,
             vat_amount=22300.84,
             bill_count=1,
+            period_date="01/12/68",
         )
         form = IncomeFormConfig(pdf_folder=Path("."), start_date="01/12/69")
         with (
             mock.patch(
                 "services.income_insert_service.ExpressJournalService.insert",
-                side_effect=["RV69120001", "RV69120002"],
+                return_value="RV69120001",
             ) as journal_insert,
             mock.patch("services.income_insert_service.ExpressVatService.insert") as vat_insert,
         ):
-            self.assertEqual(
-                IncomeInsertService.insert(Path("."), values, form),
-                "RV69120001, RV69120002",
-            )
-        self.assertEqual(journal_insert.call_count, 2)
-        first, second = (call.args[1] for call in journal_insert.call_args_list)
-        self.assertEqual(second.voudat_express, first.voudat_express)
-        self.assertEqual(second.description, first.description)
-        self.assertEqual(second.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.12/69*70064")
-        self.assertEqual(
-            [(line.account, line.amount, line.is_credit) for line in second.lines],
-            [
-                (ACCOUNT_INCOME_RECEIVABLE, 331326.73, False),
-                (ACCOUNT_INCOME_WHT, 9557.50, False),
-                (ACCOUNT_PP30_VAT_SALE, 22300.84, True),
-                (ACCOUNT_INCOME_ACCRUED, 318583.39, True),
-            ],
-        )
-        vat_insert.assert_called_once()
-        self.assertEqual(vat_insert.call_args.args[1].docnum, "RV69120001")
+            self.assertEqual(IncomeInsertService.insert(Path("."), values, form), "RV69120001")
+            january = IncomeFormConfig(pdf_folder=Path("."), start_date="20/01/69")
+            IncomeInsertService.insert(Path("."), values, january)
+            november = IncomeFormConfig(pdf_folder=Path("."), start_date="01/11/69")
+            IncomeInsertService.insert(Path("."), values, november)
+        self.assertEqual(journal_insert.call_count, 3)
+        december_voucher = journal_insert.call_args_list[0].args[1]
+        self.assertEqual(december_voucher.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.12/68*70064")
+        self.assertEqual(december_voucher.lines[-1].account, ACCOUNT_INCOME)
+        january_voucher = journal_insert.call_args_list[1].args[1]
+        self.assertEqual(january_voucher.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.1/69*70064")
+        self.assertEqual(january_voucher.lines[-1].account, ACCOUNT_INCOME_ACCRUED)
+        self.assertNotIn(ACCOUNT_INCOME, [line.account for line in january_voucher.lines])
+        november_voucher = journal_insert.call_args_list[2].args[1]
+        self.assertEqual(november_voucher.lines[-1].account, ACCOUNT_INCOME)
+        self.assertEqual(vat_insert.call_count, 2)
 
     def test_form_needs_pdf_folder(self) -> None:
         errors = IncomeFormConfig(pdf_folder=Path("/no-folder")).validate()
