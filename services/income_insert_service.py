@@ -2,15 +2,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from constants.date_utils import express_date_to_dbf, express_month_date_range, format_express_pv_date
+from constants.date_utils import (
+    express_date_to_dbf,
+    express_month_date_range,
+    express_month_year_label,
+    format_express_pv_date,
+    is_complete_express_date,
+)
 from constants.routes import (
     ACCOUNT_INCOME,
+    INCOME_ACCRUAL_DESC,
     INCOME_PV_RECEIPT,
     INCOME_PV_TAX,
     INCOME_RV_ADVANCE,
     INCOME_RV_DESC,
     INCOME_RV_GOODS,
     INCOME_RV_RENT,
+    INCOME_RV_TAX,
     INCOME_RV_TOPIC_ADVANCE,
     INCOME_RV_TOPIC_GOODS,
     INCOME_RV_TOPIC_RENT,
@@ -18,12 +26,16 @@ from constants.routes import (
     JOURNAL_DOCSTAT,
     VATREC_SALE,
 )
+from models.express_company import ExpressCompany
 from models.express_vat_record import ExpressVatRecord
 from models.income_form_config import IncomeFormConfig
 from models.income_form_values import IncomeFormValues
+from models.income_matched_job import IncomeMatchedJob
+from models.journal_voucher import JournalVoucher
+from services.pp30_amount_service import has_amount
 from services.express_journal_service import ExpressJournalService
 from services.express_vat_service import ExpressVatService
-from services.income_insert_lines_service import rv_income
+from services.income_insert_lines_service import jv_income_accrual, rv_income, rv_with_accrued_credit
 from services.income_pv_insert_service import IncomePvInsertService
 
 
@@ -56,6 +68,35 @@ class IncomeInsertService:
         return rv_income(values, date, IncomeInsertService.description(values, form))
 
     @staticmethod
+    def gross_income(values: IncomeFormValues) -> float:
+        if values.kind != INCOME_RV_TAX:
+            return 0.0
+        return round(values.total_amount + values.wht_amount - values.vat_amount, 2)
+
+    @staticmethod
+    def december_accruals(
+        jobs: list[IncomeMatchedJob], form: IncomeFormConfig
+    ) -> list[tuple[ExpressCompany, JournalVoucher]]:
+        if not is_complete_express_date(form.start_date):
+            return []
+        month, year = express_month_year_label(form.start_date)
+        if month != 12:
+            return []
+        date = f"31/12/{year}"
+        description = INCOME_ACCRUAL_DESC.format(year=2500 + int(year))
+        totals: dict[Path, tuple[ExpressCompany, float]] = {}
+        for job in jobs:
+            amount = IncomeInsertService.gross_income(job.form_values)
+            if not has_amount(amount):
+                continue
+            company, current = totals.get(job.company.folder, (job.company, 0.0))
+            totals[job.company.folder] = (company, round(current + amount, 2))
+        return [
+            (company, jv_income_accrual(amount, date, description))
+            for company, amount in totals.values()
+        ]
+
+    @staticmethod
     def insert(folder: Path, values: IncomeFormValues, form: IncomeFormConfig) -> str:
         if values.kind in (INCOME_PV_TAX, INCOME_PV_RECEIPT):
             return IncomePvInsertService.insert(folder, values, form)
@@ -63,6 +104,11 @@ class IncomeInsertService:
         if not voucher.lines:
             return ""
         name = ExpressJournalService.insert(folder, voucher)
+        names = [name]
+        if _december_tax(values, form):
+            accrued = rv_with_accrued_credit(voucher)
+            if accrued is not None:
+                names.append(ExpressJournalService.insert(folder, accrued))
         if values.kind in (INCOME_RV_GOODS, INCOME_RV_ADVANCE, INCOME_RV_RENT):
             return name
         date = voucher.voudat_express
@@ -85,4 +131,11 @@ class IncomeInsertService:
                 docnum=name,
             ),
         )
-        return name
+        return ", ".join(names)
+
+
+def _december_tax(values: IncomeFormValues, form: IncomeFormConfig) -> bool:
+    if values.kind != INCOME_RV_TAX:
+        return False
+    month, _year = values.description_month_year(form.start_date)
+    return month == 12

@@ -5,6 +5,7 @@ from unittest import mock
 
 from constants.routes import (
     ACCOUNT_INCOME,
+    ACCOUNT_INCOME_ACCRUED,
     ACCOUNT_INCOME_ADVANCE,
     ACCOUNT_INCOME_DEPOSIT,
     ACCOUNT_INCOME_GOODS,
@@ -26,6 +27,7 @@ from constants.routes import (
 )
 from models.express_company import ExpressCompany
 from models.income_form_config import IncomeFormConfig
+from models.income_matched_job import IncomeMatchedJob
 from models.income_form_values import IncomeFormValues
 from models.income_lock_mode import IncomeLockMode
 from models.income_pdf_name import IncomePdfName
@@ -1004,6 +1006,104 @@ class IncomeInsertLinesTests(unittest.TestCase):
             self.assertEqual(IncomeInsertService.insert(Path("."), goods, form), "RV6909-0001")
             self.assertEqual(IncomeInsertService.insert(Path("."), advance, form), "RV6909-0001")
         vat_insert.assert_not_called()
+
+    def test_december_accrues_gross_income_of_every_branch(self) -> None:
+        company = ExpressCompany(folder=Path("/tmp/shop"), shop_name="หจก. ทดสอบ")
+        other = ExpressCompany(folder=Path("/tmp/other"), shop_name="หจก. อื่น")
+
+        def job(owner: ExpressCompany, branch: str, total: float, wht: float, vat: float, kind: str = INCOME_RV_TAX):
+            return IncomeMatchedJob(
+                pdf_path=Path("a.pdf"),
+                pdf_name=owner.shop_name,
+                company=owner,
+                form_values=IncomeFormValues(
+                    company_name=owner.shop_name,
+                    branch_last5=branch,
+                    invoice_date="20/12/69",
+                    invoice_number="2900000001",
+                    tax_id="0107542000011",
+                    total_amount=total,
+                    wht_amount=wht,
+                    vat_amount=vat,
+                    bill_count=1,
+                    kind=kind,
+                ),
+            )
+
+        jobs = [
+            job(company, "11160", 331326.73, 9557.50, 22300.84),
+            job(company, "13457", 1000.0, 30.0, 70.0),
+            job(company, "00001", 5000.0, 0.0, 0.0, INCOME_RV_GOODS),
+            job(company, "00002", 8000.0, 0.0, 0.0, INCOME_RV_RENT),
+            job(company, "00003", 3000.0, 0.0, 0.0, INCOME_RV_ADVANCE),
+            job(company, "00004", 9000.0, 0.0, 0.0, INCOME_PV_TAX),
+            job(company, "00005", 4000.0, 0.0, 0.0, INCOME_PV_RECEIPT),
+            job(other, "22222", 200.0, 0.0, 0.0),
+        ]
+        december = IncomeInsertService.december_accruals(
+            jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="01/12/69")
+        )
+        self.assertEqual([item[0].folder.name for item in december], ["shop", "other"])
+        voucher = december[0][1]
+        self.assertEqual(voucher.jnltyp, "00")
+        self.assertEqual(voucher.prefix, "JV")
+        self.assertEqual(voucher.voudat_express, "31/12/69")
+        self.assertEqual(voucher.description, "บันทึกรายได้ค้างรับ ปี 2569")
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in voucher.lines],
+            [
+                (ACCOUNT_INCOME_ACCRUED, 319543.39, False),
+                (ACCOUNT_INCOME, 319543.39, True),
+            ],
+        )
+        self.assertEqual(december[1][1].lines[0].amount, 200.0)
+        self.assertEqual(
+            IncomeInsertService.december_accruals(
+                jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="01/11/69")
+            ),
+            [],
+        )
+
+    def test_december_tax_rv_adds_same_rv_crediting_accrued_income(self) -> None:
+        values = IncomeFormValues(
+            company_name="หจก. ทดสอบ",
+            branch_last5="70064",
+            invoice_date="20/12/69",
+            invoice_number="2900054763",
+            tax_id="0107542000011",
+            total_amount=331326.73,
+            wht_amount=9557.50,
+            vat_amount=22300.84,
+            bill_count=1,
+        )
+        form = IncomeFormConfig(pdf_folder=Path("."), start_date="01/12/69")
+        with (
+            mock.patch(
+                "services.income_insert_service.ExpressJournalService.insert",
+                side_effect=["RV69120001", "RV69120002"],
+            ) as journal_insert,
+            mock.patch("services.income_insert_service.ExpressVatService.insert") as vat_insert,
+        ):
+            self.assertEqual(
+                IncomeInsertService.insert(Path("."), values, form),
+                "RV69120001, RV69120002",
+            )
+        self.assertEqual(journal_insert.call_count, 2)
+        first, second = (call.args[1] for call in journal_insert.call_args_list)
+        self.assertEqual(second.voudat_express, first.voudat_express)
+        self.assertEqual(second.description, first.description)
+        self.assertEqual(second.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.12/69*70064")
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in second.lines],
+            [
+                (ACCOUNT_INCOME_RECEIVABLE, 331326.73, False),
+                (ACCOUNT_INCOME_WHT, 9557.50, False),
+                (ACCOUNT_PP30_VAT_SALE, 22300.84, True),
+                (ACCOUNT_INCOME_ACCRUED, 318583.39, True),
+            ],
+        )
+        vat_insert.assert_called_once()
+        self.assertEqual(vat_insert.call_args.args[1].docnum, "RV69120001")
 
     def test_form_needs_pdf_folder(self) -> None:
         errors = IncomeFormConfig(pdf_folder=Path("/no-folder")).validate()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from constants.routes import (
     ACCOUNT_INCOME,
+    ACCOUNT_INCOME_ACCRUED,
     ACCOUNT_INCOME_ADVANCE,
     ACCOUNT_INCOME_GOODS,
     ACCOUNT_INCOME_RECEIVABLE,
@@ -11,7 +12,9 @@ from constants.routes import (
     INCOME_RV_ADVANCE,
     INCOME_RV_GOODS,
     INCOME_RV_RENT,
+    JNLTYP_JV,
     JNLTYP_RV,
+    VOUCHER_JV_PREFIX,
     VOUCHER_RV_PREFIX,
 )
 from models.income_form_values import IncomeFormValues
@@ -25,6 +28,40 @@ def _debit(account: str, amount: float) -> JournalLine:
 
 def _credit(account: str, amount: float) -> JournalLine:
     return JournalLine(account=account, amount=round(amount, 2), is_credit=True)
+
+
+def jv_income_accrual(amount: float, date: str, description: str) -> JournalVoucher:
+    money = round(amount, 2)
+    return JournalVoucher(
+        jnltyp=JNLTYP_JV,
+        prefix=VOUCHER_JV_PREFIX,
+        voudat_express=date,
+        description=description,
+        lines=[
+            _debit(ACCOUNT_INCOME_ACCRUED, money),
+            _credit(ACCOUNT_INCOME, money),
+        ],
+    )
+
+
+def rv_with_accrued_credit(voucher: JournalVoucher) -> JournalVoucher | None:
+    replaced = False
+    lines: list[JournalLine] = []
+    for line in voucher.lines:
+        if line.account == ACCOUNT_INCOME and line.is_credit:
+            lines.append(_credit(ACCOUNT_INCOME_ACCRUED, line.amount))
+            replaced = True
+        else:
+            lines.append(line)
+    if not replaced:
+        return None
+    return JournalVoucher(
+        jnltyp=voucher.jnltyp,
+        prefix=voucher.prefix,
+        voudat_express=voucher.voudat_express,
+        description=voucher.description,
+        lines=lines,
+    )
 
 
 def rv_income(values: IncomeFormValues, date: str, description: str) -> JournalVoucher:
