@@ -108,31 +108,37 @@ class IncomeInsertService:
             accrued = rv_with_accrued_credit(voucher)
             if accrued is None:
                 return ""
-            return ExpressJournalService.insert(folder, accrued)
+            name = ExpressJournalService.insert(folder, accrued)
+            _insert_sale_vat(folder, values, voucher, name)
+            return name
         name = ExpressJournalService.insert(folder, voucher)
         if values.kind in (INCOME_RV_GOODS, INCOME_RV_ADVANCE, INCOME_RV_RENT):
             return name
-        date = voucher.voudat_express
-        voudat = express_date_to_dbf(date)
-        period_start, _end = express_month_date_range(date)
-        rest = next((line.amount for line in voucher.lines if line.account == ACCOUNT_INCOME), 0.0)
-        ExpressVatService.insert(
-            folder,
-            ExpressVatRecord(
-                vatrec=VATREC_SALE,
-                vatprd=express_date_to_dbf(period_start),
-                vatdat=voudat,
-                docdat=voudat,
-                refnum=values.invoice_number,
-                descrp=voucher.description,
-                amt01=round(rest or (values.total_amount + values.wht_amount - values.vat_amount), 2),
-                vat01=round(values.vat_amount, 2),
-                taxid=values.tax_id,
-                docstat=JOURNAL_DOCSTAT,
-                docnum=name,
-            ),
-        )
+        _insert_sale_vat(folder, values, voucher, name)
         return name
+
+
+def _insert_sale_vat(folder: Path, values: IncomeFormValues, voucher: JournalVoucher, docnum: str) -> None:
+    date = voucher.voudat_express
+    voudat = express_date_to_dbf(date)
+    period_start, _end = express_month_date_range(date)
+    rest = next((line.amount for line in voucher.lines if line.account == ACCOUNT_INCOME), 0.0)
+    ExpressVatService.insert(
+        folder,
+        ExpressVatRecord(
+            vatrec=VATREC_SALE,
+            vatprd=express_date_to_dbf(period_start),
+            vatdat=voudat,
+            docdat=voudat,
+            refnum=values.invoice_number,
+            descrp=voucher.description,
+            amt01=round(rest or (values.total_amount + values.wht_amount - values.vat_amount), 2),
+            vat01=round(values.vat_amount, 2),
+            taxid=values.tax_id,
+            docstat=JOURNAL_DOCSTAT,
+            docnum=docnum,
+        ),
+    )
 
 
 def _accrual_year(month: int, year: str) -> int | None:

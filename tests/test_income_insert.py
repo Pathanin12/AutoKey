@@ -1106,7 +1106,11 @@ class IncomeInsertLinesTests(unittest.TestCase):
         self.assertNotIn(ACCOUNT_INCOME, [line.account for line in january_voucher.lines])
         november_voucher = journal_insert.call_args_list[2].args[1]
         self.assertEqual(november_voucher.lines[-1].account, ACCOUNT_INCOME)
-        self.assertEqual(vat_insert.call_count, 2)
+        self.assertEqual(vat_insert.call_count, 3)
+        january_vat = vat_insert.call_args_list[1].args[1]
+        self.assertEqual(january_vat.refnum, "2900054763")
+        self.assertEqual(january_vat.vat01, 22300.84)
+        self.assertEqual(january_vat.docnum, "RV69120001")
 
     def test_form_needs_pdf_folder(self) -> None:
         errors = IncomeFormConfig(pdf_folder=Path("/no-folder")).validate()
