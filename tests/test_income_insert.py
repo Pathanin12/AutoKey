@@ -1101,7 +1101,7 @@ class IncomeInsertLinesTests(unittest.TestCase):
         self.assertEqual(december_voucher.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.12/68*70064")
         self.assertEqual(december_voucher.lines[-1].account, ACCOUNT_INCOME)
         january_voucher = journal_insert.call_args_list[1].args[1]
-        self.assertEqual(january_voucher.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.1/69*70064")
+        self.assertEqual(january_voucher.description, "บมจ.ซีพีออลล์-ค่าตอบแทนการบริหาร ด.12/68*70064")
         self.assertEqual(january_voucher.lines[-1].account, ACCOUNT_INCOME_ACCRUED)
         self.assertNotIn(ACCOUNT_INCOME, [line.account for line in january_voucher.lines])
         november_voucher = journal_insert.call_args_list[2].args[1]

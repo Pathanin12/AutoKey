@@ -155,7 +155,9 @@ def _screen_month(form: IncomeFormConfig) -> int | None:
 
 def _rv_month_year(values: IncomeFormValues, form: IncomeFormConfig) -> tuple[int, str]:
     if values.kind == INCOME_RV_TAX and _screen_month(form) == 1:
-        return express_month_year_label(form.start_date)
+        _month, year = express_month_year_label(form.start_date)
+        previous = 2500 + int(year) - 1
+        return 12, f"{previous % 100:02d}"
     return values.description_month_year(form.start_date)
 
 
