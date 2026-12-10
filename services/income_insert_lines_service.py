@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from constants.routes import (
+    ACCOUNT_CP_INTEREST,
     ACCOUNT_INCOME,
     ACCOUNT_INCOME_ACCRUED,
     ACCOUNT_INCOME_ADVANCE,
@@ -40,6 +41,20 @@ def jv_income_accrual(amount: float, date: str, description: str) -> JournalVouc
         lines=[
             _debit(ACCOUNT_INCOME_ACCRUED, money),
             _credit(ACCOUNT_INCOME, money),
+        ],
+    )
+
+
+def jv_interest_accrual(amount: float, date: str, description: str) -> JournalVoucher:
+    money = round(amount, 2)
+    return JournalVoucher(
+        jnltyp=JNLTYP_JV,
+        prefix=VOUCHER_JV_PREFIX,
+        voudat_express=date,
+        description=description,
+        lines=[
+            _debit(ACCOUNT_INCOME_GOODS, money),
+            _credit(ACCOUNT_CP_INTEREST, money),
         ],
     )
 

@@ -12,6 +12,7 @@ from constants.date_utils import (
 from constants.routes import (
     ACCOUNT_INCOME,
     INCOME_ACCRUAL_DESC,
+    INCOME_INTEREST_ACCRUAL_DESC,
     INCOME_PV_RECEIPT,
     INCOME_PV_TAX,
     INCOME_RV_ADVANCE,
@@ -35,7 +36,12 @@ from models.journal_voucher import JournalVoucher
 from services.pp30_amount_service import has_amount
 from services.express_journal_service import ExpressJournalService
 from services.express_vat_service import ExpressVatService
-from services.income_insert_lines_service import jv_income_accrual, rv_income, rv_with_accrued_credit
+from services.income_insert_lines_service import (
+    jv_income_accrual,
+    jv_interest_accrual,
+    rv_income,
+    rv_with_accrued_credit,
+)
 from services.income_pv_insert_service import IncomePvInsertService
 
 
@@ -94,6 +100,36 @@ class IncomeInsertService:
             totals[job.company.folder] = (company, round(current + amount, 2))
         return [
             (company, jv_income_accrual(amount, date, description))
+            for company, amount in totals.values()
+        ]
+
+    @staticmethod
+    def goods_total(values: IncomeFormValues) -> float:
+        if values.kind != INCOME_RV_GOODS:
+            return 0.0
+        return round(values.total_amount + values.wht_amount - values.vat_amount, 2)
+
+    @staticmethod
+    def february_interest_accruals(
+        jobs: list[IncomeMatchedJob], form: IncomeFormConfig
+    ) -> list[tuple[ExpressCompany, JournalVoucher]]:
+        if not is_complete_express_date(form.start_date):
+            return []
+        month, year = express_month_year_label(form.start_date)
+        if month != 2:
+            return []
+        full_year = 2500 + int(year) - 1
+        date = f"31/12/{full_year % 100:02d}"
+        description = INCOME_INTEREST_ACCRUAL_DESC.format(year=full_year)
+        totals: dict[Path, tuple[ExpressCompany, float]] = {}
+        for job in jobs:
+            amount = IncomeInsertService.goods_total(job.form_values)
+            if not has_amount(amount):
+                continue
+            company, current = totals.get(job.company.folder, (job.company, 0.0))
+            totals[job.company.folder] = (company, round(current + amount, 2))
+        return [
+            (company, jv_interest_accrual(amount, date, description))
             for company, amount in totals.values()
         ]
 

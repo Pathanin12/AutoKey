@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from constants.routes import (
+    ACCOUNT_CP_INTEREST,
     ACCOUNT_INCOME,
     ACCOUNT_INCOME_ACCRUED,
     ACCOUNT_INCOME_ADVANCE,
@@ -1069,6 +1070,61 @@ class IncomeInsertLinesTests(unittest.TestCase):
             ],
         )
         self.assertEqual(january[1][1].lines[0].amount, 200.0)
+
+    def test_february_accrues_goods_receipts_as_cp_interest(self) -> None:
+        company = ExpressCompany(folder=Path("/tmp/shop"), shop_name="หจก. ที.เจ")
+        other = ExpressCompany(folder=Path("/tmp/other"), shop_name="หจก. อื่น")
+
+        def job(owner: ExpressCompany, branch: str, total: float, wht: float, vat: float, kind: str = INCOME_RV_GOODS):
+            return IncomeMatchedJob(
+                pdf_path=Path("a.pdf"),
+                pdf_name=owner.shop_name,
+                company=owner,
+                form_values=IncomeFormValues(
+                    company_name=owner.shop_name,
+                    branch_last5=branch,
+                    invoice_date="20/02/70",
+                    invoice_number="2800004278",
+                    tax_id="0107542000011",
+                    total_amount=total,
+                    wht_amount=wht,
+                    vat_amount=vat,
+                    bill_count=1,
+                    kind=kind,
+                ),
+            )
+
+        jobs = [
+            job(company, "09585", 8019.01, 81.01, 0.0),
+            job(company, "06590", 1000.0, 30.0, 0.0),
+            job(company, "00001", 5000.0, 0.0, 0.0, INCOME_RV_RENT),
+            job(company, "00002", 3000.0, 0.0, 0.0, INCOME_RV_ADVANCE),
+            job(company, "00003", 9000.0, 0.0, 0.0, INCOME_RV_TAX),
+            job(other, "22222", 200.0, 0.0, 0.0),
+        ]
+        february = IncomeInsertService.february_interest_accruals(
+            jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="20/02/70")
+        )
+        self.assertEqual([item[0].folder.name for item in february], ["shop", "other"])
+        voucher = february[0][1]
+        self.assertEqual(voucher.jnltyp, "00")
+        self.assertEqual(voucher.prefix, "JV")
+        self.assertEqual(voucher.voudat_express, "31/12/69")
+        self.assertEqual(voucher.description, "บันทึกดอกเบี้ยซีพีค้างรับ ปี 2569")
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in voucher.lines],
+            [
+                (ACCOUNT_INCOME_GOODS, 9130.02, False),
+                (ACCOUNT_CP_INTEREST, 9130.02, True),
+            ],
+        )
+        self.assertEqual(february[1][1].lines[0].amount, 200.0)
+        self.assertEqual(
+            IncomeInsertService.february_interest_accruals(
+                jobs, IncomeFormConfig(pdf_folder=Path("."), start_date="20/01/70")
+            ),
+            [],
+        )
 
     def test_december_tax_rv_replaces_income_credit_and_skips_old_rv(self) -> None:
         values = IncomeFormValues(

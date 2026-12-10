@@ -155,7 +155,10 @@ class IncomeMatchRunService:
                 except Exception as exc:
                     on_status(f"{values.company_name}: {exc}")
             on_progress(index, total)
-        _insert_december_accruals(jobs, form_config, on_status)
+        _insert_accrual_vouchers(IncomeInsertService.december_accruals(jobs, form_config), on_status)
+        _insert_accrual_vouchers(
+            IncomeInsertService.february_interest_accruals(jobs, form_config), on_status
+        )
         on_status(UI_TEXT["income_insert_done"].format(inserted=inserted, total=total))
         if form_config.has_report:
             try:
@@ -194,12 +197,11 @@ class IncomeMatchRunService:
         return jobs
 
 
-def _insert_december_accruals(
-    jobs: list[IncomeMatchedJob],
-    form_config: IncomeFormConfig,
+def _insert_accrual_vouchers(
+    pairs: list[tuple],
     on_status: Callable[[str], None],
 ) -> None:
-    for company, voucher in IncomeInsertService.december_accruals(jobs, form_config):
+    for company, voucher in pairs:
         shop = tidy_name(company.shop_name)
         try:
             _ready, skipped = ExpressJournalDateService.pending(company.folder, [voucher])
