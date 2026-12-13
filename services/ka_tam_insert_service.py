@@ -3,16 +3,41 @@ from __future__ import annotations
 from pathlib import Path
 
 from constants.date_utils import express_date_to_dbf, express_month_date_range, format_express_pv_date
-from constants.routes import JOURNAL_DOCSTAT, VATREC_PURCHASE
+from constants.routes import JOURNAL_DOCSTAT, KA_TAM_ACCRUAL_DESC, VATREC_PURCHASE
+from models.express_company import ExpressCompany
 from models.express_vat_record import ExpressVatRecord
+from models.journal_voucher import JournalVoucher
 from models.ka_tam_form_config import KaTamFormConfig
+from models.ka_tam_matched_job import KaTamMatchedJob
 from models.ka_tam_row import KaTamRow
 from services.express_journal_service import ExpressJournalService
 from services.express_vat_service import ExpressVatService
-from services.ka_tam_insert_lines_service import pv_ka_tam
+from services.ka_tam_insert_lines_service import jv_ka_tam_accrual, pv_ka_tam
+from services.pp30_amount_service import has_amount
 
 
 class KaTamInsertService:
+    @staticmethod
+    def december_accruals(
+        jobs: list[KaTamMatchedJob], form: KaTamFormConfig
+    ) -> list[tuple[ExpressCompany, JournalVoucher]]:
+        if not form.period.is_valid or form.period.month != 12:
+            return []
+        full_year = 2500 + form.period.year
+        date = f"31/12/{form.period.year:02d}"
+        description = KA_TAM_ACCRUAL_DESC.format(year=full_year)
+        totals: dict[Path, tuple[ExpressCompany, float]] = {}
+        for job in jobs:
+            amount = round(job.row.service_amount, 2)
+            if not has_amount(amount):
+                continue
+            company, current = totals.get(job.company.folder, (job.company, 0.0))
+            totals[job.company.folder] = (company, round(current + amount, 2))
+        return [
+            (company, jv_ka_tam_accrual(amount, date, description))
+            for company, amount in totals.values()
+        ]
+
     @staticmethod
     def voucher(row: KaTamRow, form: KaTamFormConfig):
         date = format_express_pv_date(form.pv_date)

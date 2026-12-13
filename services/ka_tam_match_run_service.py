@@ -7,6 +7,7 @@ from constants.routes import UI_TEXT
 from models.ka_tam_form_config import KaTamFormConfig
 from models.ka_tam_matched_job import KaTamMatchedJob
 from services.express_journal_date_service import ExpressJournalDateService
+from services.express_journal_service import ExpressJournalService
 from services.express_shop_index_service import ExpressShopIndexService
 from services.ka_tam_excel_service import KaTamExcelService
 from services.ka_tam_insert_service import KaTamInsertService
@@ -85,5 +86,27 @@ class KaTamMatchRunService:
             except Exception as exc:
                 on_status(f"{row.legal_name}: {exc}")
             on_progress(index, total)
+        _insert_accrual_vouchers(KaTamInsertService.december_accruals(jobs, form_config), on_status)
         on_status(UI_TEXT["ka_tam_insert_done"].format(inserted=inserted, total=total))
         return jobs
+
+
+def _insert_accrual_vouchers(pairs: list[tuple], on_status: Callable[[str], None]) -> None:
+    for company, voucher in pairs:
+        shop = tidy_name(company.shop_name)
+        try:
+            _ready, skipped = ExpressJournalDateService.pending(company.folder, [voucher])
+            for existing_date, detail in skipped:
+                on_status(
+                    UI_TEXT["pp30_skip_date_exists_log"].format(
+                        name=shop,
+                        date=existing_date,
+                        detail=detail,
+                    )
+                )
+            if not _ready:
+                continue
+            name = ExpressJournalService.insert(company.folder, voucher)
+            on_status(UI_TEXT["ka_tam_insert_log"].format(shop=shop, detail=name))
+        except Exception as exc:
+            on_status(f"{shop}: {exc}")

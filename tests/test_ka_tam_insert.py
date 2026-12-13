@@ -1,11 +1,21 @@
 import shutil
 import unittest
 from pathlib import Path
+from unittest import mock
 from struct import unpack
 from tempfile import TemporaryDirectory
 
 from constants.date_utils import is_complete_express_date
-from constants.routes import ACCOUNT_CASH, ACCOUNT_SERVICE, ACCOUNT_VAT, ACCOUNT_WT, UI_TEXT
+from constants.routes import (
+    ACCOUNT_CASH,
+    ACCOUNT_KA_TAM_ACCRUED,
+    ACCOUNT_SERVICE,
+    ACCOUNT_VAT,
+    ACCOUNT_WT,
+    UI_TEXT,
+)
+from models.express_company import ExpressCompany
+from models.ka_tam_matched_job import KaTamMatchedJob
 from models.month_year_period import MonthYearPeriod
 from models.ka_tam_form_config import KaTamFormConfig
 from models.ka_tam_row import KaTamRow
@@ -13,6 +23,7 @@ from services.dbf_table_service import DbfTableService
 from services.ka_tam_excel_service import KaTamExcelService
 from services.ka_tam_insert_lines_service import pv_ka_tam
 from services.ka_tam_insert_service import KaTamInsertService
+from services.ka_tam_match_run_service import KaTamMatchRunService
 
 SAMPLE_SHOP = Path("/Users/pathanin/Downloads/kachapor 3")
 
@@ -98,6 +109,46 @@ class KaTamInsertLinesTests(unittest.TestCase):
         self.assertIn(UI_TEXT["ka_tam_period_invalid"], errors)
         self.assertFalse(MonthYearPeriod.parse("13/69").is_valid)
 
+    def test_december_accrues_service_as_payable(self) -> None:
+        company = ExpressCompany(folder=Path("/tmp/shop"), shop_name="ห้างทดสอบ")
+        other = ExpressCompany(folder=Path("/tmp/other"), shop_name="ห้างอื่น")
+
+        def job(owner: ExpressCompany, amount: float) -> KaTamMatchedJob:
+            return KaTamMatchedJob(row=_row(legal_name=owner.shop_name, service_amount=amount), company=owner)
+
+        jobs = [
+            job(company, 1200.0),
+            job(company, 300.5),
+            job(company, 0.0),
+            job(other, 80.0),
+        ]
+        form = KaTamFormConfig(
+            excel_path=Path("."),
+            pv_date="15/01/70",
+            period=MonthYearPeriod(month=12, year=69),
+        )
+        december = KaTamInsertService.december_accruals(jobs, form)
+        self.assertEqual([item[0].folder.name for item in december], ["shop", "other"])
+        voucher = december[0][1]
+        self.assertEqual(voucher.jnltyp, "00")
+        self.assertEqual(voucher.prefix, "JV")
+        self.assertEqual(voucher.voudat_express, "31/12/69")
+        self.assertEqual(voucher.description, "บันทึกค่าทำบัญชีค้างจ่าย ปี 2569")
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in voucher.lines],
+            [
+                (ACCOUNT_SERVICE, 1500.5, False),
+                (ACCOUNT_KA_TAM_ACCRUED, 1500.5, True),
+            ],
+        )
+        self.assertEqual(december[1][1].lines[0].amount, 80.0)
+        november = KaTamFormConfig(
+            excel_path=Path("."),
+            pv_date="15/01/70",
+            period=MonthYearPeriod(month=11, year=69),
+        )
+        self.assertEqual(KaTamInsertService.december_accruals(jobs, november), [])
+
     def test_period_mask_while_typing(self) -> None:
         mask = MonthYearPeriod.mask
         self.assertEqual(mask("0"), "0")
@@ -112,6 +163,50 @@ class KaTamInsertLinesTests(unittest.TestCase):
         self.assertEqual(mask("00"), "0")
         self.assertEqual(mask("ab12"), "12")
         self.assertEqual(mask("08/"), "08")
+
+
+class KaTamDecemberRunTests(unittest.TestCase):
+    def test_month_12_inserts_jv_without_vat_popup(self) -> None:
+        company = ExpressCompany(folder=Path("/tmp/shop"), shop_name="ห้างทดสอบ")
+        row = _row(legal_name=company.shop_name)
+        form = KaTamFormConfig(
+            excel_path=Path("book.xlsx"),
+            pv_date="15/01/70",
+            period=MonthYearPeriod(month=12, year=69),
+            tax_payer_id="0115569014941",
+        )
+        with (
+            mock.patch("services.ka_tam_match_run_service.KaTamExcelService.load_rows", return_value=[row]),
+            mock.patch(
+                "services.ka_tam_match_run_service.ExpressShopIndexService.load",
+                return_value=[company],
+            ),
+            mock.patch(
+                "services.ka_tam_match_run_service.ExpressJournalDateService.pending",
+                return_value=([object()], []),
+            ),
+            mock.patch(
+                "services.ka_tam_match_run_service.KaTamInsertService.insert",
+                return_value="PV70010001",
+            ) as pv_insert,
+            mock.patch(
+                "services.ka_tam_match_run_service.ExpressJournalService.insert",
+                return_value="JV69120001",
+            ) as jv_insert,
+        ):
+            KaTamMatchRunService.run(
+                form,
+                Path("/tmp/express"),
+                on_status=lambda _message: None,
+                on_progress=lambda _done, _total: None,
+            )
+        pv_insert.assert_called_once()
+        voucher = jv_insert.call_args.args[1]
+        self.assertEqual(voucher.voudat_express, "31/12/69")
+        self.assertEqual(voucher.description, "บันทึกค่าทำบัญชีค้างจ่าย ปี 2569")
+        self.assertEqual(voucher.lines[0].account, ACCOUNT_SERVICE)
+        self.assertEqual(voucher.lines[0].amount, 1200.0)
+        self.assertEqual(voucher.lines[1].account, ACCOUNT_KA_TAM_ACCRUED)
 
 
 class KaTamExcelInvoiceTests(unittest.TestCase):
