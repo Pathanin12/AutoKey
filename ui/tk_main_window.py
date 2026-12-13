@@ -10,6 +10,7 @@ from constants.routes import (
     MENU_BUTTON_IPADY,
     PAGE_CONFIG,
     PAGE_INCOME,
+    PAGE_KA_SOB,
     PAGE_KA_TAM,
     PAGE_MENU,
     PAGE_PND1,
@@ -35,6 +36,7 @@ from constants.version import __version__
 from models.app_config import AppConfig
 from models.income_form_config import IncomeFormConfig
 from models.income_lock_mode import IncomeLockMode
+from models.ka_sob_form_config import KaSobFormConfig
 from models.ka_tam_form_config import KaTamFormConfig
 from models.month_year_period import MonthYearPeriod
 from models.pnd1_form_config import Pnd1FormConfig
@@ -51,8 +53,10 @@ from models.pp30_run_mode import Pp30RunMode
 from models.topic_menu_item import TopicMenuItem
 from services.app_config_service import AppConfigService
 from services.express_shop_index_service import ExpressShopIndexService
+from services.ka_sob_excel_service import KaSobExcelService
 from services.ka_tam_excel_service import KaTamExcelService
 from services.income_match_run_service import IncomeMatchRunService
+from services.ka_sob_match_run_service import KaSobMatchRunService
 from services.ka_tam_match_run_service import KaTamMatchRunService
 from services.pnd1_match_run_service import Pnd1MatchRunService
 from services.bt40_match_run_service import Bt40MatchRunService
@@ -73,6 +77,7 @@ MENU_WIN_H = 720
 CONFIG_WIN_H = 320
 PP30_WIN_H = 660
 KA_TAM_WIN_H = 660
+KA_SOB_WIN_H = 560
 PND30_WIN_H = 600
 PND3_WIN_H = 600
 PND1_WIN_H = 600
@@ -141,6 +146,12 @@ class MainWindow:
         self.ka_tam_progress_text = tk.StringVar(value=UI_TEXT["pp30_progress"].format(done=0, total=0, percent=0))
         self.ka_tam_rows_count = 0
         self._ka_tam_running = False
+        self.ka_sob_excel_path = tk.StringVar(value="")
+        self.ka_sob_excel_summary = tk.StringVar(value=UI_TEXT["ka_sob_excel_empty"])
+        self.ka_sob_date = tk.StringVar(value="")
+        self.ka_sob_progress_text = tk.StringVar(value=UI_TEXT["pp30_progress"].format(done=0, total=0, percent=0))
+        self.ka_sob_rows_count = 0
+        self._ka_sob_running = False
         self.pnd30_pdf_folder = tk.StringVar(value="")
         self.pnd30_pdf_summary = tk.StringVar(value=UI_TEXT["pp30_pdf_summary_empty"])
         self.pnd30_period = tk.StringVar(value="")
@@ -208,6 +219,7 @@ class MainWindow:
         self.config_frame = ttk.Frame(self.root)
         self.pp30_frame = ttk.Frame(self.root)
         self.ka_tam_frame = ttk.Frame(self.root)
+        self.ka_sob_frame = ttk.Frame(self.root)
         self.pnd30_frame = ttk.Frame(self.root)
         self.pnd3_frame = ttk.Frame(self.root)
         self.pnd1_frame = ttk.Frame(self.root)
@@ -221,6 +233,7 @@ class MainWindow:
         self._build_config_page(self.config_frame)
         self._build_pp30_page(self.pp30_frame)
         self._build_ka_tam_page(self.ka_tam_frame)
+        self._build_ka_sob_page(self.ka_sob_frame)
         self._build_pnd30_page(self.pnd30_frame)
         self._build_pnd3_page(self.pnd3_frame)
         self._build_pnd1_page(self.pnd1_frame)
@@ -427,6 +440,50 @@ class MainWindow:
         self.ka_tam_log_box.grid(row=0, column=0, sticky="nsew")
         scroll.grid(row=0, column=1, sticky="ns")
         self.ka_tam_log_box.insert("end", UI_TEXT["ka_tam_welcome_log"] + "\n")
+
+    def _build_ka_sob_page(self, page: ttk.Frame) -> None:
+        header = ttk.Frame(page)
+        header.pack(fill="x", padx=12, pady=(10, 0))
+        ttk.Button(header, text=f"← {UI_TEXT['back_to_menu']}", command=lambda: self._show_page(PAGE_MENU)).pack(
+            side="left"
+        )
+        ttk.Label(header, text=UI_TEXT["menu_ka_sob"], font=("Tahoma", 12, "bold")).pack(side="left", padx=12)
+
+        form = ttk.Frame(page)
+        form.pack(fill="x", padx=20, pady=(16, 0))
+        ttk.Label(form, text=UI_TEXT["ka_sob_excel"]).grid(row=0, column=0, sticky="w")
+        ttk.Entry(form, textvariable=self.ka_sob_excel_path, width=42).grid(row=0, column=1, sticky="ew", padx=(8, 8))
+        ttk.Button(form, text=UI_TEXT["choose_file"], command=self._choose_ka_sob_excel).grid(row=0, column=2)
+        ttk.Label(form, textvariable=self.ka_sob_excel_summary, wraplength=500).grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(4, 0)
+        )
+        ttk.Label(form, text=UI_TEXT["ka_sob_date"]).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        date_entry = ttk.Entry(form, textvariable=self.ka_sob_date, width=14)
+        date_entry.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        date_entry.bind("<FocusOut>", self._format_ka_sob_date)
+        _bind_date_mask(self.ka_sob_date, date_entry)
+        form.columnconfigure(1, weight=1)
+
+        ttk.Button(page, text=f"▶ {UI_TEXT['start']}", command=self._start_ka_sob).pack(anchor="w", padx=20, pady=12)
+
+        status = ttk.LabelFrame(page, text=UI_TEXT["status_frame"])
+        status.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        progress_row = ttk.Frame(status)
+        progress_row.pack(fill="x", padx=8, pady=(8, 4))
+        self.ka_sob_progress = ttk.Progressbar(progress_row, maximum=100)
+        self.ka_sob_progress.pack(side="left", fill="x", expand=True)
+        ttk.Label(progress_row, textvariable=self.ka_sob_progress_text, width=16).pack(side="left", padx=(8, 0))
+        ttk.Button(status, text=UI_TEXT["copy_log"], command=self._copy_ka_sob_log).pack(anchor="e", padx=8)
+        log_row = ttk.Frame(status)
+        log_row.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        log_row.rowconfigure(0, weight=1)
+        log_row.columnconfigure(0, weight=1)
+        self.ka_sob_log_box = tk.Text(log_row, height=10, wrap="word")
+        scroll = ttk.Scrollbar(log_row, orient="vertical", command=self.ka_sob_log_box.yview)
+        self.ka_sob_log_box.configure(yscrollcommand=scroll.set)
+        self.ka_sob_log_box.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.ka_sob_log_box.insert("end", UI_TEXT["ka_sob_welcome_log"] + "\n")
 
     def _build_pnd30_page(self, page: ttk.Frame) -> None:
         header = ttk.Frame(page)
@@ -869,6 +926,9 @@ class MainWindow:
         if item.page_route == PAGE_KA_TAM:
             self._show_page(PAGE_KA_TAM)
             return
+        if item.page_route == PAGE_KA_SOB:
+            self._show_page(PAGE_KA_SOB)
+            return
         if item.page_route == PAGE_PND30:
             self._show_page(PAGE_PND30)
             return
@@ -1021,6 +1081,100 @@ class MainWindow:
     def _append_ka_tam_log(self, message: str) -> None:
         self.ka_tam_log_box.insert("end", message + "\n")
         self.ka_tam_log_box.see("end")
+
+    def _choose_ka_sob_excel(self) -> None:
+        selected = filedialog.askopenfilename(
+            title=UI_TEXT["ka_sob_excel"],
+            filetypes=[("Excel", "*.xlsx *.xls"), ("All", "*.*")],
+        )
+        if not selected:
+            return
+        self.ka_sob_excel_path.set(selected)
+        self._load_ka_sob_excel()
+
+    def _load_ka_sob_excel(self) -> None:
+        path = Path(self.ka_sob_excel_path.get().strip()).expanduser()
+        if not path.exists():
+            self.ka_sob_rows_count = 0
+            self.ka_sob_excel_summary.set(UI_TEXT["ka_sob_excel_empty"])
+            return
+        try:
+            rows = KaSobExcelService.load_rows(path)
+        except Exception as exc:
+            self.ka_sob_rows_count = 0
+            self.ka_sob_excel_summary.set(str(exc))
+            return
+        self.ka_sob_rows_count = len(rows)
+        self.ka_sob_excel_summary.set(UI_TEXT["ka_sob_excel_total"].format(count=len(rows)))
+
+    def _ka_sob_form_config(self) -> KaSobFormConfig:
+        return KaSobFormConfig(
+            excel_path=Path(self.ka_sob_excel_path.get().strip()).expanduser(),
+            voucher_date=format_express_pv_date(self.ka_sob_date.get()),
+        )
+
+    def _format_ka_sob_date(self, _event=None) -> None:
+        _apply_date_var(self.ka_sob_date)
+
+    def _start_ka_sob(self) -> None:
+        if self._ka_sob_running:
+            return
+        self.app_config = self.app_config_service.load()
+        self._load_ka_sob_excel()
+        errors = self.app_config.validate()
+        errors.extend(self._ka_sob_form_config().validate())
+        if self.ka_sob_rows_count == 0 and not errors:
+            errors.append(UI_TEXT["ka_sob_excel_none"])
+        if errors:
+            messagebox.showwarning(UI_TEXT["app_title"], "\n".join(errors))
+            return
+        total = self.ka_sob_rows_count
+        self._set_ka_sob_progress(0, total)
+        self._append_ka_sob_log(UI_TEXT["ka_sob_excel_total"].format(count=total))
+        form_config = self._ka_sob_form_config()
+        express_data_dir = self.app_config.express_data_dir
+        self._ka_sob_running = True
+        threading.Thread(
+            target=self._run_ka_sob,
+            args=(form_config, express_data_dir),
+            daemon=True,
+        ).start()
+
+    def _run_ka_sob(self, form_config: KaSobFormConfig, express_data_dir: Path) -> None:
+        try:
+            KaSobMatchRunService.run(
+                form_config,
+                express_data_dir,
+                on_status=lambda message: self.root.after(0, lambda m=message: self._append_ka_sob_log(m)),
+                on_progress=lambda done, total: self.root.after(
+                    0, lambda d=done, t=total: self._set_ka_sob_progress(d, t)
+                ),
+            )
+        except ValueError as exc:
+            self.root.after(0, lambda text=str(exc): messagebox.showwarning(UI_TEXT["app_title"], text))
+        except Exception as exc:
+            self.root.after(0, lambda text=str(exc): messagebox.showerror(UI_TEXT["app_title"], text))
+        finally:
+            self.root.after(0, self._ka_sob_finished)
+
+    def _ka_sob_finished(self) -> None:
+        self._ka_sob_running = False
+
+    def _set_ka_sob_progress(self, done: int, total: int) -> None:
+        percent = 0 if total <= 0 else int(round(done * 100 / total))
+        self.ka_sob_progress["value"] = percent
+        self.ka_sob_progress_text.set(UI_TEXT["pp30_progress"].format(done=done, total=total, percent=percent))
+
+    def _append_ka_sob_log(self, message: str) -> None:
+        self.ka_sob_log_box.insert("end", message + "\n")
+        self.ka_sob_log_box.see("end")
+
+    def _copy_ka_sob_log(self) -> None:
+        text = self.ka_sob_log_box.get("1.0", "end-1c")
+        if not text.strip():
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
 
     def _copy_ka_tam_log(self) -> None:
         text = self.ka_tam_log_box.get("1.0", "end-1c")
@@ -1888,6 +2042,7 @@ class MainWindow:
         self.config_frame.pack_forget()
         self.pp30_frame.pack_forget()
         self.ka_tam_frame.pack_forget()
+        self.ka_sob_frame.pack_forget()
         self.pnd30_frame.pack_forget()
         self.pnd3_frame.pack_forget()
         self.pnd1_frame.pack_forget()
@@ -1913,6 +2068,11 @@ class MainWindow:
             self.root.geometry(f"{WIN_W}x{KA_TAM_WIN_H}")
             self.root.title(f"{UI_TEXT['app_title']} — {UI_TEXT['menu_ka_tam']} v{__version__}")
             self.ka_tam_frame.pack(fill="both", expand=True)
+            return
+        if page_route == PAGE_KA_SOB:
+            self.root.geometry(f"{WIN_W}x{KA_SOB_WIN_H}")
+            self.root.title(f"{UI_TEXT['app_title']} — {UI_TEXT['menu_ka_sob']} v{__version__}")
+            self.ka_sob_frame.pack(fill="both", expand=True)
             return
         if page_route == PAGE_PND30:
             self.root.geometry(f"{WIN_W}x{PND30_WIN_H}")

@@ -27,6 +27,7 @@ SHOP_INDEX_SHOP_KEY = "shop"
 PAGE_MENU = "menu"
 PAGE_CONFIG = "config"
 PAGE_KA_TAM = "ka_tam"
+PAGE_KA_SOB = "ka_sob"
 PAGE_PP30 = "pp30"
 PAGE_PND30 = "pnd30"
 PAGE_PND3 = "pnd3"
@@ -40,6 +41,7 @@ PAGE_INCOME = "income"
 PERIOD_EXAMPLE = "MM/YY"
 KA_TAM_DESCRIPTION = "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชี ด.{period}"
 KA_TAM_ACCRUAL_DESC = "บันทึกค่าทำบัญชีค้างจ่าย ปี {year}"
+KA_SOB_DESCRIPTION = "บันทึกค่าสอบบัญชีค้างจ่าย ปี {year}"
 PP30_JV_DESCRIPTION = "ปิดภาษีซื้อ-ขาย เดือน{period}"
 PP30_PV_DESCRIPTION = "กรมสรรพากร-ภ.พ.30 เดือน{period}"
 PND30_DESCRIPTION = "กรมสรรพากร-ภ.ง.ด.53 เดือน{period}"
@@ -108,6 +110,8 @@ INCOME_PDF_PASSWORD_SEPARATOR = "_"
 ACCOUNT_CASH = "1111-00"
 ACCOUNT_SERVICE = "5330-05"
 ACCOUNT_KA_TAM_ACCRUED = "2131-11"
+ACCOUNT_AUDIT = "5360-05"
+ACCOUNT_AUDIT_PAYABLE = "2131-10"
 ACCOUNT_VAT = "1154-00"
 ACCOUNT_WT = "2132-02"
 ACCOUNT_WT_PND3 = "2132-02"
@@ -255,6 +259,21 @@ UI_TEXT = {
     "ka_tam_skip_zero_log": "ข้าม — {name} ไม่มียอดค่าบริการ",
     "ka_tam_insert_log": "สรุป — {shop}: {detail}",
     "ka_tam_insert_done": "insert เสร็จ {inserted}/{total}",
+    "menu_ka_sob": "ค่าสอบ",
+    "menu_ka_sob_hint": "สมุดรายวันทั่วไป — อ่าน Excel แล้ว insert JV",
+    "ka_sob_excel": "ไฟล์ Excel",
+    "ka_sob_excel_empty": "ยังไม่ได้เลือกไฟล์ Excel",
+    "ka_sob_excel_total": "พบ {count} แถว",
+    "ka_sob_excel_invalid": "กรุณาเลือกไฟล์ Excel",
+    "ka_sob_excel_none": "ไม่พบรายการในไฟล์ Excel",
+    "ka_sob_date": "วันที่",
+    "ka_sob_date_invalid": "กรุณากรอกวันที่ให้ครบ เช่น 25/07/69",
+    "ka_sob_welcome_log": "เลือกไฟล์ Excel กรอกวันที่ แล้วกดเริ่ม",
+    "ka_sob_unmatched": "ไม่ตรง — Excel: {name}",
+    "ka_sob_match_log": "ตรง — Excel: {excel_name} → {shop_name} ({folder})",
+    "ka_sob_skip_zero_log": "ข้าม — {name} ไม่มียอดค่าสอบบัญชี",
+    "ka_sob_insert_log": "สรุป — {shop}: {detail}",
+    "ka_sob_insert_done": "insert เสร็จ {inserted}/{total}",
     "menu_pp30": "ภ.พ.30",
     "menu_pp30_hint": "ภาษีมูลค่าเพิ่ม — อ่าน PDF แล้วเทียบชื่อกับโฟลเดอร์ห้าง",
     "menu_pnd30": "ภ.ง.ด.53",

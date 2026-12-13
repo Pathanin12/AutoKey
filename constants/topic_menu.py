@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from constants.routes import (
     PAGE_INCOME,
+    PAGE_KA_SOB,
     PAGE_KA_TAM,
     PAGE_PND1,
     PAGE_BT40,
@@ -17,6 +18,7 @@ from constants.routes import (
 from models.topic_menu_item import TopicMenuItem
 
 TOPIC_KA_TAM_ID = "ka_tam"
+TOPIC_KA_SOB_ID = "ka_sob"
 TOPIC_PP30_ID = "pp30"
 TOPIC_PND30_ID = "pnd30"
 TOPIC_PND3_ID = "pnd3"
@@ -34,6 +36,13 @@ TOPIC_MENU_ITEMS = (
         title=UI_TEXT["menu_ka_tam"],
         hint=UI_TEXT["menu_ka_tam_hint"],
         page_route=PAGE_KA_TAM,
+        enabled=True,
+    ),
+    TopicMenuItem(
+        id=TOPIC_KA_SOB_ID,
+        title=UI_TEXT["menu_ka_sob"],
+        hint=UI_TEXT["menu_ka_sob_hint"],
+        page_route=PAGE_KA_SOB,
         enabled=True,
     ),
     TopicMenuItem(
