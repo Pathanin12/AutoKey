@@ -9,6 +9,8 @@ from models.ka_sob_sheet_map import KaSobSheetMap
 
 _LEGAL = ("นิติบุคคล",)
 _AUDIT = ("ค่าสอบบัญชี",)
+_TRAVEL = ("ค่าเดินทาง",)
+_MISC = ("ค่าใช้จ่ายเบ็ดเตล็ด",)
 
 
 class KaSobExcelService:
@@ -52,14 +54,22 @@ def detect_column_map(preview_rows: list[tuple]) -> KaSobSheetMap:
     headers = best[2]
     legal_name = _find_header(headers, _LEGAL)
     audit_amount = _find_header(headers, _AUDIT)
+    travel_amount = _find_header(headers, _TRAVEL)
+    misc_amount = _find_header(headers, _MISC)
     missing = [
         label
-        for label, found in (("นิติบุคคล", legal_name), ("ค่าสอบบัญชี", audit_amount))
+        for label, found in (
+            ("นิติบุคคล", legal_name),
+            ("ค่าสอบบัญชี", audit_amount),
+            ("ค่าเดินทาง", travel_amount),
+            ("ค่าใช้จ่ายเบ็ดเตล็ด", misc_amount),
+        )
         if found is None
     ]
     if missing:
         raise ValueError("ไม่พบคอลัมน์: " + ", ".join(missing))
     assert legal_name is not None and audit_amount is not None
+    assert travel_amount is not None and misc_amount is not None
     data_start_row = header_row + 1
     while data_start_row < len(preview_rows) and not _is_sequence_cell(
         preview_rows[data_start_row][0] if preview_rows[data_start_row] else None
@@ -70,6 +80,8 @@ def detect_column_map(preview_rows: list[tuple]) -> KaSobSheetMap:
         data_start_row=data_start_row,
         legal_name=legal_name,
         audit_amount=audit_amount,
+        travel_amount=travel_amount,
+        misc_amount=misc_amount,
     )
 
 
@@ -91,6 +103,8 @@ def _parse_row(
         sheet_name=sheet_name,
         legal_name=legal_name,
         audit_amount=_to_float(_cell_at(raw_values, column_map.audit_amount)),
+        travel_amount=_to_float(_cell_at(raw_values, column_map.travel_amount)),
+        misc_amount=_to_float(_cell_at(raw_values, column_map.misc_amount)),
     )
 
 

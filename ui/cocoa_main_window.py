@@ -114,7 +114,7 @@ MENU_WIN_H = 740
 CONFIG_WIN_H = 360
 PP30_WIN_H = 680
 KA_TAM_WIN_H = 680
-KA_SOB_WIN_H = 580
+KA_SOB_WIN_H = 620
 PND30_WIN_H = 620
 PND3_WIN_H = 620
 PND1_WIN_H = 620
@@ -556,7 +556,7 @@ class MainWindow:
         )
         _static_label(page, UI_TEXT["menu_ka_sob"], 188, 30, WIN_W - 212, 24, size=16, bold=True)
 
-        _settings_box, settings = _box(page, "", 12, 72, WIN_W - 24, 108)
+        _settings_box, settings = _box(page, "", 12, 72, WIN_W - 24, 138)
         sy = 8
         _static_label(settings, UI_TEXT["ka_sob_excel"], 8, sy, 110, 22)
         self.ka_sob_excel_field = _edit_field(settings, 120, sy, 248)
@@ -575,25 +575,32 @@ class MainWindow:
             settings, UI_TEXT["ka_sob_excel_empty"], 8, sy, 500, 20, size=11, gray=True
         )
         sy += 28
-        _static_label(settings, UI_TEXT["ka_sob_date"], 8, sy, 110, 22)
-        self.ka_sob_date_field = _edit_field(settings, 120, sy, 120)
-        self.ka_sob_date_field.setPlaceholderString_(PV_DATE_EXAMPLE)
-        date_delegate = _DateFieldDelegate.alloc().init()
-        self.ka_sob_date_field.setDelegate_(date_delegate)
-        self._ka_sob_date_delegate = date_delegate
+        _static_label(settings, UI_TEXT["ka_sob_jv_date"], 8, sy, 110, 22)
+        self.ka_sob_jv_date_field = _edit_field(settings, 120, sy, 120)
+        self.ka_sob_jv_date_field.setPlaceholderString_(PV_DATE_EXAMPLE)
+        jv_date_delegate = _DateFieldDelegate.alloc().init()
+        self.ka_sob_jv_date_field.setDelegate_(jv_date_delegate)
+        self._ka_sob_jv_date_delegate = jv_date_delegate
+        sy += 30
+        _static_label(settings, UI_TEXT["ka_sob_pv_date"], 8, sy, 110, 22)
+        self.ka_sob_pv_date_field = _edit_field(settings, 120, sy, 120)
+        self.ka_sob_pv_date_field.setPlaceholderString_(PV_DATE_EXAMPLE)
+        pv_date_delegate = _DateFieldDelegate.alloc().init()
+        self.ka_sob_pv_date_field.setDelegate_(pv_date_delegate)
+        self._ka_sob_pv_date_delegate = pv_date_delegate
 
         _button(
             page,
             f"▶ {UI_TEXT['start']}",
             16,
-            196,
+            226,
             160,
             36,
             self._keep(self._start_ka_sob),
             bezel=NSBezelStyleRounded,
         )
 
-        y = 246
+        y = 276
         _status_box, status = _box(page, UI_TEXT["status_frame"], 12, y, WIN_W - 24, KA_SOB_WIN_H - y - 12)
         self.ka_sob_progress_bar = NSProgressIndicator.alloc().initWithFrame_(NSMakeRect(8, 8, 360, 16))
         self.ka_sob_progress_bar.setStyle_(NSProgressIndicatorStyleBar)
@@ -1525,7 +1532,8 @@ class MainWindow:
     def _ka_sob_form_config(self) -> KaSobFormConfig:
         return KaSobFormConfig(
             excel_path=Path(str(self.ka_sob_excel_field.stringValue() or "")).expanduser(),
-            voucher_date=format_express_pv_date(str(self.ka_sob_date_field.stringValue() or "")),
+            jv_date=format_express_pv_date(str(self.ka_sob_jv_date_field.stringValue() or "")),
+            pv_date=format_express_pv_date(str(self.ka_sob_pv_date_field.stringValue() or "")),
         )
 
     def _start_ka_sob(self) -> None:

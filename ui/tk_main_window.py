@@ -77,7 +77,7 @@ MENU_WIN_H = 720
 CONFIG_WIN_H = 320
 PP30_WIN_H = 660
 KA_TAM_WIN_H = 660
-KA_SOB_WIN_H = 560
+KA_SOB_WIN_H = 600
 PND30_WIN_H = 600
 PND3_WIN_H = 600
 PND1_WIN_H = 600
@@ -148,7 +148,8 @@ class MainWindow:
         self._ka_tam_running = False
         self.ka_sob_excel_path = tk.StringVar(value="")
         self.ka_sob_excel_summary = tk.StringVar(value=UI_TEXT["ka_sob_excel_empty"])
-        self.ka_sob_date = tk.StringVar(value="")
+        self.ka_sob_jv_date = tk.StringVar(value="")
+        self.ka_sob_pv_date = tk.StringVar(value="")
         self.ka_sob_progress_text = tk.StringVar(value=UI_TEXT["pp30_progress"].format(done=0, total=0, percent=0))
         self.ka_sob_rows_count = 0
         self._ka_sob_running = False
@@ -457,11 +458,16 @@ class MainWindow:
         ttk.Label(form, textvariable=self.ka_sob_excel_summary, wraplength=500).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(4, 0)
         )
-        ttk.Label(form, text=UI_TEXT["ka_sob_date"]).grid(row=2, column=0, sticky="w", pady=(8, 0))
-        date_entry = ttk.Entry(form, textvariable=self.ka_sob_date, width=14)
-        date_entry.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
-        date_entry.bind("<FocusOut>", self._format_ka_sob_date)
-        _bind_date_mask(self.ka_sob_date, date_entry)
+        ttk.Label(form, text=UI_TEXT["ka_sob_jv_date"]).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        jv_date_entry = ttk.Entry(form, textvariable=self.ka_sob_jv_date, width=14)
+        jv_date_entry.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        jv_date_entry.bind("<FocusOut>", self._format_ka_sob_jv_date)
+        _bind_date_mask(self.ka_sob_jv_date, jv_date_entry)
+        ttk.Label(form, text=UI_TEXT["ka_sob_pv_date"]).grid(row=3, column=0, sticky="w", pady=(8, 0))
+        pv_date_entry = ttk.Entry(form, textvariable=self.ka_sob_pv_date, width=14)
+        pv_date_entry.grid(row=3, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        pv_date_entry.bind("<FocusOut>", self._format_ka_sob_pv_date)
+        _bind_date_mask(self.ka_sob_pv_date, pv_date_entry)
         form.columnconfigure(1, weight=1)
 
         ttk.Button(page, text=f"▶ {UI_TEXT['start']}", command=self._start_ka_sob).pack(anchor="w", padx=20, pady=12)
@@ -1110,11 +1116,15 @@ class MainWindow:
     def _ka_sob_form_config(self) -> KaSobFormConfig:
         return KaSobFormConfig(
             excel_path=Path(self.ka_sob_excel_path.get().strip()).expanduser(),
-            voucher_date=format_express_pv_date(self.ka_sob_date.get()),
+            jv_date=format_express_pv_date(self.ka_sob_jv_date.get()),
+            pv_date=format_express_pv_date(self.ka_sob_pv_date.get()),
         )
 
-    def _format_ka_sob_date(self, _event=None) -> None:
-        _apply_date_var(self.ka_sob_date)
+    def _format_ka_sob_jv_date(self, _event=None) -> None:
+        _apply_date_var(self.ka_sob_jv_date)
+
+    def _format_ka_sob_pv_date(self, _event=None) -> None:
+        _apply_date_var(self.ka_sob_pv_date)
 
     def _start_ka_sob(self) -> None:
         if self._ka_sob_running:

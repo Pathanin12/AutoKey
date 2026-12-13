@@ -53,35 +53,38 @@ class KaSobMatchRunService:
                 )
             )
             jobs.append(KaSobMatchedJob(row=row, company=company))
-            if not has_amount(row.audit_amount):
+            has_jv = has_amount(row.audit_amount)
+            has_pv = has_amount(row.travel_amount) or has_amount(row.misc_amount)
+            if not has_jv and not has_pv:
                 on_status(UI_TEXT["ka_sob_skip_zero_log"].format(name=row.legal_name))
                 on_progress(index, total)
                 continue
             try:
-                voucher = KaSobInsertService.voucher(row, form_config)
-                _ready, skipped = ExpressJournalDateService.pending(company.folder, [voucher])
-                for existing_date, detail in skipped:
-                    on_status(
-                        UI_TEXT["pp30_skip_date_exists_log"].format(
-                            name=row.legal_name,
-                            date=existing_date,
-                            detail=detail,
-                        )
-                    )
-                if not _ready:
-                    on_progress(index, total)
-                    continue
-                name = KaSobInsertService.insert(company.folder, row, form_config)
-                if name:
+                if has_jv and _insert_voucher(company, row.legal_name, KaSobInsertService.voucher(row, form_config), on_status):
                     inserted += 1
-                    on_status(
-                        UI_TEXT["ka_sob_insert_log"].format(
-                            shop=tidy_name(company.shop_name),
-                            detail=name,
-                        )
-                    )
+                if has_pv and _insert_voucher(company, row.legal_name, KaSobInsertService.pv_voucher(row, form_config), on_status):
+                    inserted += 1
             except Exception as exc:
                 on_status(f"{row.legal_name}: {exc}")
             on_progress(index, total)
         on_status(UI_TEXT["ka_sob_insert_done"].format(inserted=inserted, total=total))
         return jobs
+
+
+def _insert_voucher(company, name: str, voucher, on_status: Callable[[str], None]) -> bool:
+    _ready, skipped = ExpressJournalDateService.pending(company.folder, [voucher])
+    for existing_date, detail in skipped:
+        on_status(
+            UI_TEXT["pp30_skip_date_exists_log"].format(
+                name=name,
+                date=existing_date,
+                detail=detail,
+            )
+        )
+    if not _ready:
+        return False
+    saved = KaSobInsertService.insert(company.folder, voucher)
+    if not saved:
+        return False
+    on_status(UI_TEXT["ka_sob_insert_log"].format(shop=tidy_name(company.shop_name), detail=saved))
+    return True

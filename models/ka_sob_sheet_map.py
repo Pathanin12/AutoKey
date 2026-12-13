@@ -9,3 +9,5 @@ class KaSobSheetMap:
     data_start_row: int
     legal_name: int
     audit_amount: int
+    travel_amount: int
+    misc_amount: int

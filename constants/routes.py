@@ -42,6 +42,7 @@ PERIOD_EXAMPLE = "MM/YY"
 KA_TAM_DESCRIPTION = "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชี ด.{period}"
 KA_TAM_ACCRUAL_DESC = "บันทึกค่าทำบัญชีค้างจ่าย ปี {year}"
 KA_SOB_DESCRIPTION = "บันทึกค่าสอบบัญชีค้างจ่าย ปี {year}"
+KA_SOB_PV_DESCRIPTION = "ค่าใช้จ่ายเดินทางและยานพาหนะ ปี {year}"
 PP30_JV_DESCRIPTION = "ปิดภาษีซื้อ-ขาย เดือน{period}"
 PP30_PV_DESCRIPTION = "กรมสรรพากร-ภ.พ.30 เดือน{period}"
 PND30_DESCRIPTION = "กรมสรรพากร-ภ.ง.ด.53 เดือน{period}"
@@ -112,6 +113,8 @@ ACCOUNT_SERVICE = "5330-05"
 ACCOUNT_KA_TAM_ACCRUED = "2131-11"
 ACCOUNT_AUDIT = "5360-05"
 ACCOUNT_AUDIT_PAYABLE = "2131-10"
+ACCOUNT_TRAVEL = "5200-09"
+ACCOUNT_MISC = "5370-06"
 ACCOUNT_VAT = "1154-00"
 ACCOUNT_WT = "2132-02"
 ACCOUNT_WT_PND3 = "2132-02"
@@ -266,9 +269,11 @@ UI_TEXT = {
     "ka_sob_excel_total": "พบ {count} แถว",
     "ka_sob_excel_invalid": "กรุณาเลือกไฟล์ Excel",
     "ka_sob_excel_none": "ไม่พบรายการในไฟล์ Excel",
-    "ka_sob_date": "วันที่",
-    "ka_sob_date_invalid": "กรุณากรอกวันที่ให้ครบ เช่น 25/07/69",
-    "ka_sob_welcome_log": "เลือกไฟล์ Excel กรอกวันที่ แล้วกดเริ่ม",
+    "ka_sob_jv_date": "วันที่ JV",
+    "ka_sob_pv_date": "วันที่ PV",
+    "ka_sob_jv_date_invalid": "กรุณากรอกวันที่ JV ให้ครบ เช่น 31/12/69",
+    "ka_sob_pv_date_invalid": "กรุณากรอกวันที่ PV ให้ครบ เช่น 15/01/70",
+    "ka_sob_welcome_log": "เลือกไฟล์ Excel กรอกวันที่ JV และวันที่ PV แล้วกดเริ่ม",
     "ka_sob_unmatched": "ไม่ตรง — Excel: {name}",
     "ka_sob_match_log": "ตรง — Excel: {excel_name} → {shop_name} ({folder})",
     "ka_sob_skip_zero_log": "ข้าม — {name} ไม่มียอดค่าสอบบัญชี",
