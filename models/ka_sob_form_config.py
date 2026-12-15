@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from constants.date_utils import express_month_year_label, is_complete_express_date
-from constants.routes import KA_SOB_DESCRIPTION, KA_SOB_PV_DESCRIPTION, UI_TEXT
+from constants.routes import KA_SOB_DESCRIPTION, KA_SOB_PAY_DESCRIPTION, KA_SOB_PV_DESCRIPTION, UI_TEXT
 
 
 def _full_year(date: str) -> int:
@@ -25,6 +25,10 @@ class KaSobFormConfig:
     @property
     def pv_description(self) -> str:
         return KA_SOB_PV_DESCRIPTION.format(year=_full_year(self.jv_date))
+
+    @property
+    def pay_description(self) -> str:
+        return KA_SOB_PAY_DESCRIPTION.format(year=_full_year(self.pv_date))
 
     @property
     def match_year(self) -> int:

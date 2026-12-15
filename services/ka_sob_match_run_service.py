@@ -64,6 +64,8 @@ class KaSobMatchRunService:
                     inserted += 1
                 if has_pv and _insert_voucher(company, row.legal_name, KaSobInsertService.pv_voucher(row, form_config), on_status):
                     inserted += 1
+                if has_jv and _insert_voucher(company, row.legal_name, KaSobInsertService.pay_voucher(row, form_config), on_status):
+                    inserted += 1
             except Exception as exc:
                 on_status(f"{row.legal_name}: {exc}")
             on_progress(index, total)

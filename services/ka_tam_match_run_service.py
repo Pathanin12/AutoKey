@@ -71,18 +71,37 @@ class KaTamMatchRunService:
                             detail=detail,
                         )
                     )
-                if not _ready:
-                    on_progress(index, total)
-                    continue
-                name = KaTamInsertService.insert(company.folder, row, form_config)
-                if name:
-                    inserted += 1
-                    on_status(
-                        UI_TEXT["ka_tam_insert_log"].format(
-                            shop=tidy_name(company.shop_name),
-                            detail=name,
+                if _ready:
+                    name = KaTamInsertService.insert(company.folder, row, form_config)
+                    if name:
+                        inserted += 1
+                        on_status(
+                            UI_TEXT["ka_tam_insert_log"].format(
+                                shop=tidy_name(company.shop_name),
+                                detail=name,
+                            )
                         )
-                    )
+                payable = KaTamInsertService.payable_voucher(row, form_config)
+                if payable is not None and payable.lines:
+                    _ready, skipped = ExpressJournalDateService.pending(company.folder, [payable])
+                    for existing_date, detail in skipped:
+                        on_status(
+                            UI_TEXT["pp30_skip_date_exists_log"].format(
+                                name=row.legal_name,
+                                date=existing_date,
+                                detail=detail,
+                            )
+                        )
+                    if _ready:
+                        name = KaTamInsertService.insert_voucher(company.folder, row, form_config, payable)
+                        if name:
+                            inserted += 1
+                            on_status(
+                                UI_TEXT["ka_tam_insert_log"].format(
+                                    shop=tidy_name(company.shop_name),
+                                    detail=name,
+                                )
+                            )
             except Exception as exc:
                 on_status(f"{row.legal_name}: {exc}")
             on_progress(index, total)

@@ -9,6 +9,7 @@ from constants.date_utils import is_complete_express_date
 from constants.routes import (
     ACCOUNT_CASH,
     ACCOUNT_KA_TAM_ACCRUED,
+    ACCOUNT_KA_TAM_VAT,
     ACCOUNT_SERVICE,
     ACCOUNT_VAT,
     ACCOUNT_WT,
@@ -149,6 +150,44 @@ class KaTamInsertLinesTests(unittest.TestCase):
         )
         self.assertEqual(KaTamInsertService.december_accruals(jobs, november), [])
 
+    def test_december_adds_payable_pv_without_replacing_the_original(self) -> None:
+        form = KaTamFormConfig(
+            excel_path=Path("."),
+            pv_date="15/01/70",
+            period=MonthYearPeriod(month=12, year=69),
+        )
+        original = KaTamInsertService.voucher(_row(), form)
+        payable = KaTamInsertService.payable_voucher(_row(), form)
+        self.assertEqual(
+            [(line.account, line.is_credit) for line in original.lines],
+            [
+                (ACCOUNT_SERVICE, False),
+                (ACCOUNT_VAT, False),
+                (ACCOUNT_WT, True),
+                (ACCOUNT_CASH, True),
+            ],
+        )
+        self.assertEqual(original.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชี ด.12/69")
+        assert payable is not None
+        self.assertEqual(payable.voudat_express, "15/01/70")
+        self.assertEqual(payable.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชีค้างจ่าย ด.12/69")
+        self.assertEqual(payable.prefix, "PV")
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in payable.lines],
+            [
+                (ACCOUNT_KA_TAM_ACCRUED, 1200.0, False),
+                (ACCOUNT_KA_TAM_VAT, 84.0, False),
+                (ACCOUNT_WT, 36.0, True),
+                (ACCOUNT_CASH, 1248.0, True),
+            ],
+        )
+        november = KaTamFormConfig(
+            excel_path=Path("."),
+            pv_date="15/01/70",
+            period=MonthYearPeriod(month=11, year=69),
+        )
+        self.assertIsNone(KaTamInsertService.payable_voucher(_row(), november))
+
     def test_period_mask_while_typing(self) -> None:
         mask = MonthYearPeriod.mask
         self.assertEqual(mask("0"), "0")
@@ -184,11 +223,15 @@ class KaTamDecemberRunTests(unittest.TestCase):
             mock.patch(
                 "services.ka_tam_match_run_service.ExpressJournalDateService.pending",
                 return_value=([object()], []),
-            ),
+            ) as pending,
             mock.patch(
                 "services.ka_tam_match_run_service.KaTamInsertService.insert",
                 return_value="PV70010001",
             ) as pv_insert,
+            mock.patch(
+                "services.ka_tam_match_run_service.KaTamInsertService.insert_voucher",
+                return_value="PV70010002",
+            ) as payable_insert,
             mock.patch(
                 "services.ka_tam_match_run_service.ExpressJournalService.insert",
                 return_value="JV69120001",
@@ -201,6 +244,11 @@ class KaTamDecemberRunTests(unittest.TestCase):
                 on_progress=lambda _done, _total: None,
             )
         pv_insert.assert_called_once()
+        payable_insert.assert_called_once()
+        payable = pending.call_args_list[1].args[1][0]
+        self.assertEqual(payable.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชีค้างจ่าย ด.12/69")
+        self.assertEqual(payable.lines[0].account, ACCOUNT_KA_TAM_ACCRUED)
+        self.assertEqual(payable.lines[1].account, ACCOUNT_KA_TAM_VAT)
         voucher = jv_insert.call_args.args[1]
         self.assertEqual(voucher.voudat_express, "31/12/69")
         self.assertEqual(voucher.description, "บันทึกค่าทำบัญชีค้างจ่าย ปี 2569")

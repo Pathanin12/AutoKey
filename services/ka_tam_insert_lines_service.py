@@ -3,6 +3,7 @@ from __future__ import annotations
 from constants.routes import (
     ACCOUNT_CASH,
     ACCOUNT_KA_TAM_ACCRUED,
+    ACCOUNT_KA_TAM_VAT,
     ACCOUNT_SERVICE,
     ACCOUNT_VAT,
     ACCOUNT_WT,
@@ -38,13 +39,20 @@ def jv_ka_tam_accrual(amount: float, date: str, description: str) -> JournalVouc
     )
 
 
-def pv_ka_tam(row: KaTamRow, date: str, description: str) -> JournalVoucher:
+def pv_ka_tam(
+    row: KaTamRow,
+    date: str,
+    description: str,
+    *,
+    service_account: str = ACCOUNT_SERVICE,
+    vat_account: str = ACCOUNT_VAT,
+) -> JournalVoucher:
     debits: list[JournalLine] = []
     credits: list[JournalLine] = []
     if has_amount(row.service_amount):
-        debits.append(_debit(ACCOUNT_SERVICE, row.service_amount))
+        debits.append(_debit(service_account, row.service_amount))
     if has_amount(row.vat_amount):
-        debits.append(_debit(ACCOUNT_VAT, row.vat_amount))
+        debits.append(_debit(vat_account, row.vat_amount))
     if has_amount(row.wt_amount):
         credits.append(_credit(ACCOUNT_WT, row.wt_amount))
     rest = round(sum(line.amount for line in debits) - sum(line.amount for line in credits), 2)

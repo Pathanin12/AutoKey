@@ -11,6 +11,7 @@ from constants.routes import (
     ACCOUNT_CASH,
     ACCOUNT_MISC,
     ACCOUNT_TRAVEL,
+    ACCOUNT_WT,
 )
 from models.express_company import ExpressCompany
 from models.ka_sob_form_config import KaSobFormConfig
@@ -78,6 +79,30 @@ class KaSobInsertTests(unittest.TestCase):
             ],
         )
 
+    def test_payment_pv_withholds_three_percent_of_audit(self) -> None:
+        voucher = KaSobInsertService.pay_voucher(_row(), _form("31/12/69", "15/01/70"))
+        self.assertEqual(voucher.jnltyp, "01")
+        self.assertEqual(voucher.prefix, "PV")
+        self.assertEqual(voucher.voudat_express, "15/01/70")
+        self.assertEqual(voucher.description, "จ่ายค่าสอบบัญชีค้างจ่าย ปี 2570")
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in voucher.lines],
+            [
+                (ACCOUNT_AUDIT_PAYABLE, 3000.0, False),
+                (ACCOUNT_WT, 90.0, True),
+                (ACCOUNT_CASH, 2910.0, True),
+            ],
+        )
+        odd = KaSobInsertService.pay_voucher(_row(audit_amount=100.33), _form())
+        self.assertEqual(
+            [(line.account, line.amount, line.is_credit) for line in odd.lines],
+            [
+                (ACCOUNT_AUDIT_PAYABLE, 100.33, False),
+                (ACCOUNT_WT, 3.01, True),
+                (ACCOUNT_CASH, 97.32, True),
+            ],
+        )
+
     def test_description_year_follows_the_jv_date(self) -> None:
         form = _form("31/12/68", "15/01/70")
         self.assertEqual(form.description, "บันทึกค่าสอบบัญชีค้างจ่าย ปี 2568")
@@ -132,7 +157,7 @@ class KaSobRunTests(unittest.TestCase):
             ) as pending,
             mock.patch(
                 "services.ka_sob_match_run_service.KaSobInsertService.insert",
-                side_effect=["JV69120001", "PV70010001"],
+                side_effect=["JV69120001", "PV70010001", "PV70010002"],
             ) as insert,
         ):
             KaSobMatchRunService.run(
@@ -141,9 +166,10 @@ class KaSobRunTests(unittest.TestCase):
                 on_status=lambda _message: None,
                 on_progress=lambda _done, _total: None,
             )
-        self.assertEqual(insert.call_count, 2)
+        self.assertEqual(insert.call_count, 3)
         jv = pending.call_args_list[0].args[1][0]
         pv = pending.call_args_list[1].args[1][0]
+        pay = pending.call_args_list[2].args[1][0]
         self.assertEqual(jv.voudat_express, "31/12/69")
         self.assertEqual(jv.description, "บันทึกค่าสอบบัญชีค้างจ่าย ปี 2569")
         self.assertEqual(jv.lines[0].account, ACCOUNT_AUDIT)
@@ -152,3 +178,11 @@ class KaSobRunTests(unittest.TestCase):
         self.assertEqual(pv.lines[0].account, ACCOUNT_TRAVEL)
         self.assertEqual(pv.lines[1].account, ACCOUNT_MISC)
         self.assertEqual(pv.lines[2].account, ACCOUNT_CASH)
+        self.assertEqual(pay.voudat_express, "15/01/70")
+        self.assertEqual(pay.description, "จ่ายค่าสอบบัญชีค้างจ่าย ปี 2570")
+        self.assertEqual(pay.lines[0].account, ACCOUNT_AUDIT_PAYABLE)
+        self.assertEqual(pay.lines[0].amount, 3000.0)
+        self.assertEqual(pay.lines[1].account, ACCOUNT_WT)
+        self.assertEqual(pay.lines[1].amount, 90.0)
+        self.assertEqual(pay.lines[2].account, ACCOUNT_CASH)
+        self.assertEqual(pay.lines[2].amount, 2910.0)
