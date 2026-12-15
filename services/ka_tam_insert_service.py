@@ -5,7 +5,7 @@ from pathlib import Path
 from constants.date_utils import express_date_to_dbf, express_month_date_range, format_express_pv_date
 from constants.routes import (
     ACCOUNT_KA_TAM_ACCRUED,
-    ACCOUNT_KA_TAM_VAT,
+    ACCOUNT_VAT,
     JOURNAL_DOCSTAT,
     KA_TAM_ACCRUAL_DESC,
     VATREC_PURCHASE,
@@ -50,6 +50,10 @@ class KaTamInsertService:
         return pv_ka_tam(row, date, form.description)
 
     @staticmethod
+    def posts_service_pv(form: KaTamFormConfig) -> bool:
+        return form.period.is_valid and form.period.month != 12
+
+    @staticmethod
     def payable_voucher(row: KaTamRow, form: KaTamFormConfig) -> JournalVoucher | None:
         if not form.period.is_valid or form.period.month != 12:
             return None
@@ -59,7 +63,7 @@ class KaTamInsertService:
             date,
             form.payable_description,
             service_account=ACCOUNT_KA_TAM_ACCRUED,
-            vat_account=ACCOUNT_KA_TAM_VAT,
+            vat_account=ACCOUNT_VAT,
         )
 
     @staticmethod

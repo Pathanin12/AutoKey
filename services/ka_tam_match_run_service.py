@@ -61,26 +61,27 @@ class KaTamMatchRunService:
                 on_progress(index, total)
                 continue
             try:
-                voucher = KaTamInsertService.voucher(row, form_config)
-                _ready, skipped = ExpressJournalDateService.pending(company.folder, [voucher])
-                for existing_date, detail in skipped:
-                    on_status(
-                        UI_TEXT["pp30_skip_date_exists_log"].format(
-                            name=row.legal_name,
-                            date=existing_date,
-                            detail=detail,
-                        )
-                    )
-                if _ready:
-                    name = KaTamInsertService.insert(company.folder, row, form_config)
-                    if name:
-                        inserted += 1
+                if KaTamInsertService.posts_service_pv(form_config):
+                    voucher = KaTamInsertService.voucher(row, form_config)
+                    _ready, skipped = ExpressJournalDateService.pending(company.folder, [voucher])
+                    for existing_date, detail in skipped:
                         on_status(
-                            UI_TEXT["ka_tam_insert_log"].format(
-                                shop=tidy_name(company.shop_name),
-                                detail=name,
+                            UI_TEXT["pp30_skip_date_exists_log"].format(
+                                name=row.legal_name,
+                                date=existing_date,
+                                detail=detail,
                             )
                         )
+                    if _ready:
+                        name = KaTamInsertService.insert(company.folder, row, form_config)
+                        if name:
+                            inserted += 1
+                            on_status(
+                                UI_TEXT["ka_tam_insert_log"].format(
+                                    shop=tidy_name(company.shop_name),
+                                    detail=name,
+                                )
+                            )
                 payable = KaTamInsertService.payable_voucher(row, form_config)
                 if payable is not None and payable.lines:
                     _ready, skipped = ExpressJournalDateService.pending(company.folder, [payable])

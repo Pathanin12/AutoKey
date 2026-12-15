@@ -3,7 +3,6 @@ from __future__ import annotations
 from constants.routes import (
     ACCOUNT_CASH,
     ACCOUNT_KA_TAM_ACCRUED,
-    ACCOUNT_KA_TAM_VAT,
     ACCOUNT_SERVICE,
     ACCOUNT_VAT,
     ACCOUNT_WT,
