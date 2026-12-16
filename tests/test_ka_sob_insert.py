@@ -16,6 +16,7 @@ from constants.routes import (
 from models.express_company import ExpressCompany
 from models.ka_sob_form_config import KaSobFormConfig
 from models.ka_sob_row import KaSobRow
+from models.ka_sob_voucher_mode import KaSobVoucherMode
 from services.ka_sob_excel_service import KaSobExcelService
 from services.ka_sob_insert_service import KaSobInsertService
 from services.ka_sob_match_run_service import KaSobMatchRunService
@@ -37,13 +38,20 @@ def _row(**kwargs) -> KaSobRow:
     return KaSobRow(**data)
 
 
-def _form(jv_date: str = "31/12/69", pv_date: str = "15/01/70") -> KaSobFormConfig:
-    return KaSobFormConfig(excel_path=Path("book.xlsx"), jv_date=jv_date, pv_date=pv_date)
+def _form(
+    jv_date: str = "31/12/69",
+    mode: KaSobVoucherMode | None = None,
+) -> KaSobFormConfig:
+    return KaSobFormConfig(
+        excel_path=Path("book.xlsx"),
+        jv_date=jv_date,
+        mode=mode or KaSobVoucherMode.jv(),
+    )
 
 
 class KaSobInsertTests(unittest.TestCase):
     def test_jv_uses_typed_date_and_audit_amount(self) -> None:
-        voucher = KaSobInsertService.voucher(_row(), _form("31/12/69", "15/01/70"))
+        voucher = KaSobInsertService.voucher(_row(), _form("31/12/69"))
         self.assertEqual(voucher.jnltyp, "00")
         self.assertEqual(voucher.prefix, "JV")
         self.assertEqual(voucher.voudat_express, "31/12/69")
@@ -56,12 +64,12 @@ class KaSobInsertTests(unittest.TestCase):
             ],
         )
 
-    def test_pv_uses_pv_date_and_year_from_jv(self) -> None:
-        voucher = KaSobInsertService.pv_voucher(_row(), _form("31/12/69", "15/01/70"))
+    def test_travel_pv_uses_the_typed_date(self) -> None:
+        voucher = KaSobInsertService.pv_voucher(_row(), _form("15/01/70"))
         self.assertEqual(voucher.jnltyp, "01")
         self.assertEqual(voucher.prefix, "PV")
         self.assertEqual(voucher.voudat_express, "15/01/70")
-        self.assertEqual(voucher.description, "ค่าใช้จ่ายเดินทางและยานพาหนะ ปี 2569")
+        self.assertEqual(voucher.description, "ค่าเดินทางและค่าใช้จ่ายเบ็ดเตล็ด ปี 2570")
         self.assertEqual(
             [(line.account, line.amount, line.is_credit) for line in voucher.lines],
             [
@@ -80,7 +88,7 @@ class KaSobInsertTests(unittest.TestCase):
         )
 
     def test_payment_pv_withholds_three_percent_of_audit(self) -> None:
-        voucher = KaSobInsertService.pay_voucher(_row(), _form("31/12/69", "15/01/70"))
+        voucher = KaSobInsertService.pay_voucher(_row(), _form("15/01/70"))
         self.assertEqual(voucher.jnltyp, "01")
         self.assertEqual(voucher.prefix, "PV")
         self.assertEqual(voucher.voudat_express, "15/01/70")
@@ -104,15 +112,27 @@ class KaSobInsertTests(unittest.TestCase):
         )
 
     def test_description_year_follows_the_jv_date(self) -> None:
-        form = _form("31/12/68", "15/01/70")
+        form = _form("31/12/68")
         self.assertEqual(form.description, "บันทึกค่าสอบบัญชีค้างจ่าย ปี 2568")
-        self.assertEqual(form.pv_description, "ค่าใช้จ่ายเดินทางและยานพาหนะ ปี 2568")
+        self.assertEqual(form.pv_description, "ค่าเดินทางและค่าใช้จ่ายเบ็ดเตล็ด ปี 2568")
+        self.assertEqual(form.pay_description, "จ่ายค่าสอบบัญชีค้างจ่าย ปี 2568")
         self.assertEqual(form.match_year, 68)
 
+    def test_needs_at_least_one_voucher(self) -> None:
+        errors = KaSobFormConfig(
+            excel_path=Path("/no.xlsx"),
+            jv_date="31/12/69",
+            mode=KaSobVoucherMode(include_jv=False),
+        ).validate()
+        self.assertTrue(any("หัวข้อ" in item for item in errors))
+
     def test_date_must_be_complete(self) -> None:
-        errors = KaSobFormConfig(excel_path=Path("/no.xlsx"), jv_date="31/12", pv_date="").validate()
-        self.assertTrue(any("JV" in item for item in errors))
-        self.assertTrue(any("PV" in item for item in errors))
+        errors = KaSobFormConfig(
+            excel_path=Path("/no.xlsx"),
+            jv_date="31/12",
+            mode=KaSobVoucherMode.pay(),
+        ).validate()
+        self.assertTrue(any("วันที่" in item for item in errors))
 
 
 class KaSobExcelTests(unittest.TestCase):
@@ -142,47 +162,40 @@ class KaSobExcelTests(unittest.TestCase):
 
 
 class KaSobRunTests(unittest.TestCase):
-    def test_inserts_jv_without_vat_popup(self) -> None:
+    def test_inserts_only_the_selected_voucher(self) -> None:
         company = ExpressCompany(folder=Path("/tmp/shop"), shop_name="ที.เจ แอนด์ เจ.ที")
         row = _row()
-        with (
-            mock.patch("services.ka_sob_match_run_service.KaSobExcelService.load_rows", return_value=[row]),
-            mock.patch(
-                "services.ka_sob_match_run_service.ExpressShopIndexService.load",
-                return_value=[company],
-            ),
-            mock.patch(
-                "services.ka_sob_match_run_service.ExpressJournalDateService.pending",
-                return_value=([object()], []),
-            ) as pending,
-            mock.patch(
-                "services.ka_sob_match_run_service.KaSobInsertService.insert",
-                side_effect=["JV69120001", "PV70010001", "PV70010002"],
-            ) as insert,
-        ):
-            KaSobMatchRunService.run(
-                _form(),
-                Path("/tmp/express"),
-                on_status=lambda _message: None,
-                on_progress=lambda _done, _total: None,
-            )
-        self.assertEqual(insert.call_count, 3)
-        jv = pending.call_args_list[0].args[1][0]
-        pv = pending.call_args_list[1].args[1][0]
-        pay = pending.call_args_list[2].args[1][0]
-        self.assertEqual(jv.voudat_express, "31/12/69")
-        self.assertEqual(jv.description, "บันทึกค่าสอบบัญชีค้างจ่าย ปี 2569")
-        self.assertEqual(jv.lines[0].account, ACCOUNT_AUDIT)
-        self.assertEqual(pv.voudat_express, "15/01/70")
-        self.assertEqual(pv.description, "ค่าใช้จ่ายเดินทางและยานพาหนะ ปี 2569")
-        self.assertEqual(pv.lines[0].account, ACCOUNT_TRAVEL)
-        self.assertEqual(pv.lines[1].account, ACCOUNT_MISC)
-        self.assertEqual(pv.lines[2].account, ACCOUNT_CASH)
-        self.assertEqual(pay.voudat_express, "15/01/70")
-        self.assertEqual(pay.description, "จ่ายค่าสอบบัญชีค้างจ่าย ปี 2570")
-        self.assertEqual(pay.lines[0].account, ACCOUNT_AUDIT_PAYABLE)
-        self.assertEqual(pay.lines[0].amount, 3000.0)
-        self.assertEqual(pay.lines[1].account, ACCOUNT_WT)
-        self.assertEqual(pay.lines[1].amount, 90.0)
-        self.assertEqual(pay.lines[2].account, ACCOUNT_CASH)
-        self.assertEqual(pay.lines[2].amount, 2910.0)
+        cases = (
+            (KaSobVoucherMode.jv(), "JV", "31/12/69", "บันทึกค่าสอบบัญชีค้างจ่าย ปี 2569", ACCOUNT_AUDIT),
+            (KaSobVoucherMode.misc(), "PV", "31/12/69", "ค่าเดินทางและค่าใช้จ่ายเบ็ดเตล็ด ปี 2569", ACCOUNT_TRAVEL),
+            (KaSobVoucherMode.pay(), "PV", "31/12/69", "จ่ายค่าสอบบัญชีค้างจ่าย ปี 2569", ACCOUNT_AUDIT_PAYABLE),
+        )
+        for mode, prefix, date, description, account in cases:
+            with self.subTest(description=description):
+                with (
+                    mock.patch("services.ka_sob_match_run_service.KaSobExcelService.load_rows", return_value=[row]),
+                    mock.patch(
+                        "services.ka_sob_match_run_service.ExpressShopIndexService.load",
+                        return_value=[company],
+                    ),
+                    mock.patch(
+                        "services.ka_sob_match_run_service.ExpressJournalDateService.pending",
+                        return_value=([object()], []),
+                    ) as pending,
+                    mock.patch(
+                        "services.ka_sob_match_run_service.KaSobInsertService.insert",
+                        return_value="OK",
+                    ) as insert,
+                ):
+                    KaSobMatchRunService.run(
+                        _form(mode=mode),
+                        Path("/tmp/express"),
+                        on_status=lambda _message: None,
+                        on_progress=lambda _done, _total: None,
+                    )
+                self.assertEqual(insert.call_count, 1)
+                voucher = pending.call_args.args[1][0]
+                self.assertEqual(voucher.prefix, prefix)
+                self.assertEqual(voucher.voudat_express, date)
+                self.assertEqual(voucher.description, description)
+                self.assertEqual(voucher.lines[0].account, account)

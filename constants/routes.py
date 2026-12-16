@@ -40,10 +40,9 @@ PAGE_PAYROLL = "payroll"
 PAGE_INCOME = "income"
 PERIOD_EXAMPLE = "MM/YY"
 KA_TAM_DESCRIPTION = "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชี ด.{period}"
-KA_TAM_PAYABLE_DESCRIPTION = "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชีค้างจ่าย ด.{period}"
 KA_TAM_ACCRUAL_DESC = "บันทึกค่าทำบัญชีค้างจ่าย ปี {year}"
 KA_SOB_DESCRIPTION = "บันทึกค่าสอบบัญชีค้างจ่าย ปี {year}"
-KA_SOB_PV_DESCRIPTION = "ค่าใช้จ่ายเดินทางและยานพาหนะ ปี {year}"
+KA_SOB_PV_DESCRIPTION = "ค่าเดินทางและค่าใช้จ่ายเบ็ดเตล็ด ปี {year}"
 KA_SOB_PAY_DESCRIPTION = "จ่ายค่าสอบบัญชีค้างจ่าย ปี {year}"
 PP30_JV_DESCRIPTION = "ปิดภาษีซื้อ-ขาย เดือน{period}"
 PP30_PV_DESCRIPTION = "กรมสรรพากร-ภ.พ.30 เดือน{period}"
@@ -104,7 +103,6 @@ BT40_MODE_PV = "pv"
 BT40_MODE_RV = "rv"
 BT40_MODE_ALL = "all"
 BT40_VOUCHER_MODES = (BT40_MODE_PV, BT40_MODE_RV, BT40_MODE_ALL)
-
 INCOME_LOCK_NONE = "none"
 INCOME_LOCK_PASSWORD = "password"
 INCOME_LOCK_MODES = (INCOME_LOCK_NONE, INCOME_LOCK_PASSWORD)
@@ -271,14 +269,18 @@ UI_TEXT = {
     "ka_sob_excel_total": "พบ {count} แถว",
     "ka_sob_excel_invalid": "กรุณาเลือกไฟล์ Excel",
     "ka_sob_excel_none": "ไม่พบรายการในไฟล์ Excel",
-    "ka_sob_jv_date": "วันที่ JV",
-    "ka_sob_pv_date": "วันที่ PV",
-    "ka_sob_jv_date_invalid": "กรุณากรอกวันที่ JV ให้ครบ เช่น 31/12/69",
-    "ka_sob_pv_date_invalid": "กรุณากรอกวันที่ PV ให้ครบ เช่น 15/01/70",
-    "ka_sob_welcome_log": "เลือกไฟล์ Excel กรอกวันที่ JV และวันที่ PV แล้วกดเริ่ม",
+    "ka_sob_voucher_mode": "หัวข้อ",
+    "ka_sob_mode_jv": "JV ค่าสอบ",
+    "ka_sob_mode_misc": "PV เบ็ดเตล็ด",
+    "ka_sob_mode_pay": "PV ค่าสอบ",
+    "ka_sob_mode_invalid": "กรุณาเลือกอย่างน้อย 1 หัวข้อ",
+    "ka_sob_jv_date": "วันที่",
+    "ka_sob_jv_date_invalid": "กรุณากรอกวันที่ให้ครบ เช่น 31/12/69",
+    "ka_sob_welcome_log": "เลือกไฟล์ Excel เลือกหัวข้อ กรอกวันที่ แล้วกดเริ่ม",
     "ka_sob_unmatched": "ไม่ตรง — Excel: {name}",
     "ka_sob_match_log": "ตรง — Excel: {excel_name} → {shop_name} ({folder})",
     "ka_sob_skip_zero_log": "ข้าม — {name} ไม่มียอดค่าสอบบัญชี",
+    "ka_sob_skip_zero_misc_log": "ข้าม — {name} ไม่มียอดค่าเดินทางและเบ็ดเตล็ด",
     "ka_sob_insert_log": "สรุป — {shop}: {detail}",
     "ka_sob_insert_done": "insert เสร็จ {inserted}/{total}",
     "menu_pp30": "ภ.พ.30",

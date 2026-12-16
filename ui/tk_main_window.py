@@ -37,6 +37,7 @@ from models.app_config import AppConfig
 from models.income_form_config import IncomeFormConfig
 from models.income_lock_mode import IncomeLockMode
 from models.ka_sob_form_config import KaSobFormConfig
+from models.ka_sob_voucher_mode import KaSobVoucherMode
 from models.ka_tam_form_config import KaTamFormConfig
 from models.month_year_period import MonthYearPeriod
 from models.pnd1_form_config import Pnd1FormConfig
@@ -77,7 +78,7 @@ MENU_WIN_H = 720
 CONFIG_WIN_H = 320
 PP30_WIN_H = 660
 KA_TAM_WIN_H = 660
-KA_SOB_WIN_H = 600
+KA_SOB_WIN_H = 610
 PND30_WIN_H = 600
 PND3_WIN_H = 600
 PND1_WIN_H = 600
@@ -148,8 +149,10 @@ class MainWindow:
         self._ka_tam_running = False
         self.ka_sob_excel_path = tk.StringVar(value="")
         self.ka_sob_excel_summary = tk.StringVar(value=UI_TEXT["ka_sob_excel_empty"])
+        self.ka_sob_include_jv = tk.BooleanVar(value=True)
+        self.ka_sob_include_misc = tk.BooleanVar(value=False)
+        self.ka_sob_include_pay = tk.BooleanVar(value=False)
         self.ka_sob_jv_date = tk.StringVar(value="")
-        self.ka_sob_pv_date = tk.StringVar(value="")
         self.ka_sob_progress_text = tk.StringVar(value=UI_TEXT["pp30_progress"].format(done=0, total=0, percent=0))
         self.ka_sob_rows_count = 0
         self._ka_sob_running = False
@@ -458,16 +461,21 @@ class MainWindow:
         ttk.Label(form, textvariable=self.ka_sob_excel_summary, wraplength=500).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(4, 0)
         )
-        ttk.Label(form, text=UI_TEXT["ka_sob_jv_date"]).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(form, text=UI_TEXT["ka_sob_voucher_mode"]).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        mode_row = ttk.Frame(form)
+        mode_row.grid(row=2, column=1, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Checkbutton(mode_row, text=UI_TEXT["ka_sob_mode_jv"], variable=self.ka_sob_include_jv).pack(side="left")
+        ttk.Checkbutton(mode_row, text=UI_TEXT["ka_sob_mode_misc"], variable=self.ka_sob_include_misc).pack(
+            side="left", padx=(16, 0)
+        )
+        ttk.Checkbutton(mode_row, text=UI_TEXT["ka_sob_mode_pay"], variable=self.ka_sob_include_pay).pack(
+            side="left", padx=(16, 0)
+        )
+        ttk.Label(form, text=UI_TEXT["ka_sob_jv_date"]).grid(row=3, column=0, sticky="w", pady=(8, 0))
         jv_date_entry = ttk.Entry(form, textvariable=self.ka_sob_jv_date, width=14)
-        jv_date_entry.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        jv_date_entry.grid(row=3, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
         jv_date_entry.bind("<FocusOut>", self._format_ka_sob_jv_date)
         _bind_date_mask(self.ka_sob_jv_date, jv_date_entry)
-        ttk.Label(form, text=UI_TEXT["ka_sob_pv_date"]).grid(row=3, column=0, sticky="w", pady=(8, 0))
-        pv_date_entry = ttk.Entry(form, textvariable=self.ka_sob_pv_date, width=14)
-        pv_date_entry.grid(row=3, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
-        pv_date_entry.bind("<FocusOut>", self._format_ka_sob_pv_date)
-        _bind_date_mask(self.ka_sob_pv_date, pv_date_entry)
         form.columnconfigure(1, weight=1)
 
         ttk.Button(page, text=f"▶ {UI_TEXT['start']}", command=self._start_ka_sob).pack(anchor="w", padx=20, pady=12)
@@ -1117,14 +1125,15 @@ class MainWindow:
         return KaSobFormConfig(
             excel_path=Path(self.ka_sob_excel_path.get().strip()).expanduser(),
             jv_date=format_express_pv_date(self.ka_sob_jv_date.get()),
-            pv_date=format_express_pv_date(self.ka_sob_pv_date.get()),
+            mode=KaSobVoucherMode(
+                include_jv=self.ka_sob_include_jv.get(),
+                include_misc=self.ka_sob_include_misc.get(),
+                include_pay=self.ka_sob_include_pay.get(),
+            ),
         )
 
     def _format_ka_sob_jv_date(self, _event=None) -> None:
         _apply_date_var(self.ka_sob_jv_date)
-
-    def _format_ka_sob_pv_date(self, _event=None) -> None:
-        _apply_date_var(self.ka_sob_pv_date)
 
     def _start_ka_sob(self) -> None:
         if self._ka_sob_running:

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from constants.date_utils import is_complete_express_date
-from constants.routes import KA_TAM_DESCRIPTION, KA_TAM_PAYABLE_DESCRIPTION, UI_TEXT
+from constants.routes import KA_TAM_DESCRIPTION, UI_TEXT
 from models.month_year_period import MonthYearPeriod
 
 
@@ -21,7 +21,7 @@ class KaTamFormConfig:
 
     @property
     def payable_description(self) -> str:
-        return KA_TAM_PAYABLE_DESCRIPTION.format(period=self.period.text)
+        return self.description
 
     def validate(self) -> list[str]:
         errors: list[str] = []

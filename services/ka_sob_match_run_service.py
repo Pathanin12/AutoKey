@@ -53,10 +53,13 @@ class KaSobMatchRunService:
                 )
             )
             jobs.append(KaSobMatchedJob(row=row, company=company))
-            has_jv = has_amount(row.audit_amount)
-            has_pv = has_amount(row.travel_amount) or has_amount(row.misc_amount)
-            if not has_jv and not has_pv:
-                on_status(UI_TEXT["ka_sob_skip_zero_log"].format(name=row.legal_name))
+            mode = form_config.mode
+            has_jv = mode.include_jv and has_amount(row.audit_amount)
+            has_pv = mode.include_misc and (has_amount(row.travel_amount) or has_amount(row.misc_amount))
+            has_pay = mode.include_pay and has_amount(row.audit_amount)
+            if not has_jv and not has_pv and not has_pay:
+                skip_key = "ka_sob_skip_zero_misc_log" if mode.include_misc else "ka_sob_skip_zero_log"
+                on_status(UI_TEXT[skip_key].format(name=row.legal_name))
                 on_progress(index, total)
                 continue
             try:
@@ -64,7 +67,7 @@ class KaSobMatchRunService:
                     inserted += 1
                 if has_pv and _insert_voucher(company, row.legal_name, KaSobInsertService.pv_voucher(row, form_config), on_status):
                     inserted += 1
-                if has_jv and _insert_voucher(company, row.legal_name, KaSobInsertService.pay_voucher(row, form_config), on_status):
+                if has_pay and _insert_voucher(company, row.legal_name, KaSobInsertService.pay_voucher(row, form_config), on_status):
                     inserted += 1
             except Exception as exc:
                 on_status(f"{row.legal_name}: {exc}")

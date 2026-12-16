@@ -18,12 +18,12 @@ class KaSobInsertService:
 
     @staticmethod
     def pv_voucher(row: KaSobRow, form: KaSobFormConfig) -> JournalVoucher:
-        date = format_express_pv_date(form.pv_date)
+        date = format_express_pv_date(form.jv_date)
         return pv_ka_sob(row.travel_amount, row.misc_amount, date, form.pv_description)
 
     @staticmethod
     def pay_voucher(row: KaSobRow, form: KaSobFormConfig) -> JournalVoucher:
-        date = format_express_pv_date(form.pv_date)
+        date = format_express_pv_date(form.jv_date)
         return pv_ka_sob_payment(row.audit_amount, date, form.pay_description)
 
     @staticmethod

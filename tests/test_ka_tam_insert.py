@@ -159,7 +159,7 @@ class KaTamInsertLinesTests(unittest.TestCase):
         self.assertFalse(KaTamInsertService.posts_service_pv(form))
         assert payable is not None
         self.assertEqual(payable.voudat_express, "31/12/69")
-        self.assertEqual(payable.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชีค้างจ่าย ด.12/69")
+        self.assertEqual(payable.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชี ด.12/69")
         self.assertEqual(payable.prefix, "PV")
         self.assertEqual(
             [(line.account, line.amount, line.is_credit) for line in payable.lines],
@@ -243,7 +243,7 @@ class KaTamDecemberRunTests(unittest.TestCase):
         pv_insert.assert_not_called()
         payable_insert.assert_called_once()
         payable = payable_insert.call_args.args[3]
-        self.assertEqual(payable.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชีค้างจ่าย ด.12/69")
+        self.assertEqual(payable.description, "บจก.เอ็นอาร์จี แอคเคาท์ ค่าทำบัญชี ด.12/69")
         self.assertEqual(payable.lines[0].account, ACCOUNT_KA_TAM_ACCRUED)
         self.assertEqual(payable.lines[1].account, ACCOUNT_VAT)
         voucher = jv_insert.call_args.args[1]
